@@ -121,7 +121,7 @@ Deleting a label also strips it from the closed issues that carried it, so list 
 
 Use plain `git worktree remove`. If it refuses, the worktree is dirty: reclassify the branch as **in use** and leave it.
 
-Local branches are the user's to delete: squash-merged branches need `git branch -D`, which `.claude/hooks/block-dangerous-git.sh` blocks for agents. End the report with one line the user pastes into the prompt, naming every branch approved for deletion:
+Local branches are the user's to delete: squash-merged branches need `git branch -D`. End the report with one line the user pastes into the prompt, naming every branch approved for deletion:
 
 ```
 ! git branch -D <branch> <branch> …
