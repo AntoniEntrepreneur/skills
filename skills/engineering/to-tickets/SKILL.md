@@ -32,6 +32,7 @@ Break the work into **tracer bullet** tickets.
 - A completed slice is demoable or verifiable on its own
 - Each slice is sized to fit in a single fresh context window
 - Any prefactoring should be done first
+- Every acceptance criterion is **agent-checkable**: the agent building the slice can tell it is met without the user. A criterion that waits on the user's approval or judgement (new wording, a choice between options, a check on a real device) is settled in step 4 when it can be decided up front; otherwise it becomes its own human ticket, blocked by the slice it reviews
 
 </vertical-slice-rules>
 
@@ -52,6 +53,7 @@ Ask the user:
 - Does the granularity feel right? (too coarse / too fine)
 - Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
 - Should any tickets be merged or split further?
+- Any decision a criterion would otherwise wait on: settle it now, or confirm the human ticket that carries it
 - (GitHub only) Should these tickets be handed to Sandcastle? If so, confirm the group label — propose `sandcastle:<parent spec issue>` when the work came from a spec issue, and say which label you would apply so the user can correct it. Sandcastle runs one group per PR, so all these tickets sharing one group means one PR for the whole breakdown.
 
 Iterate until the user approves the breakdown **and** the Sandcastle answer.
