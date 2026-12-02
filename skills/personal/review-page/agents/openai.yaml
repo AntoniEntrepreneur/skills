@@ -1,3 +1,3 @@
 interface:
   display_name: "Review Page"
-  short_description: "Put a list of drafted items on a private page where the user…"
+  short_description: "Collect row-by-row review decisions on a private page"
