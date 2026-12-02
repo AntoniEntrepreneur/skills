@@ -1,6 +1,6 @@
 ---
 name: review-page
-description: Put a list of drafted items on a private page where the user approves, flags or chooses between them row by row, then read back the results and look for patterns. Use when the user must judge about 10 or more items.
+description: Put a list of drafted items on a private page where the user approves, flags or chooses between them row by row, then read back the results and carry the decisions into docs and matching code. Use when the user must judge about 10 or more items.
 ---
 
 A **review page** is a private Artifact page with one row per item. The user judges every row on its own, and their answers persist in the page's database, where you read them back. It needs the Artifact tool: without it, tell the user and stop.
@@ -19,11 +19,13 @@ A **review page** is a private Artifact page with one row per item. The user jud
 
 5. **Ask about flags with no note.** Call the Skill tool with `grilling`, and put each one to the user. Done when every flag has a stated reason.
 
-6. **Find patterns.** With 3 or more flags, read [PATTERNS.md](./PATTERNS.md) and follow it. Done when its own completion criterion is met.
+6. **Rework.** Redraft every flagged row from its note. Up to about 15 changed rows, show them in chat in full; beyond that, update `rows.json`, rebuild and publish the same file again. Unchanged rows keep their answers, and a changed row returns as new. Done when every row is approved or picked.
 
-7. **Rework.** Redraft every flagged row from its note. Up to about 15 changed rows, show them in chat in full; beyond that, update `rows.json`, rebuild and publish the same file again. Unchanged rows keep their answers, and a changed row returns as new. Done when every row is approved or picked.
+7. **Follow up.** Read [PATTERNS.md](./PATTERNS.md) and follow it on the settled round. It turns the round's decisions into a **follow-up round**: candidate rules, and the same change proposed wherever else it applies. Take its rows through steps 2–7 like the first round's, so each follow-up round can spawn the next, until one yields no candidates. Done when the last round's analysis finds none.
 
-8. **Record the result.** Write the final list in full. If the work has an issue, post it there after the user's OK; otherwise leave it in chat. Done when the user has the final list where they can find it.
+8. **Apply.** Leave out every row grouped under a rule the user rejected. Write each accepted rule into the doc that governs this kind of item, or onto the issue (in chat with no issue) when no doc governs it. Make every approved change in the code, on the branch and PR of the first round's work. Done when every approved follow-up row is in the doc or the code.
+
+9. **Record the result.** Write the final list in full, followed by the accepted rules and the changes made from them. If the work has an issue, post it there after the user's OK; otherwise leave it in chat. Done when the user has the final list where they can find it.
 
 ## Rows format
 
@@ -54,6 +56,7 @@ A **review page** is a private Artifact page with one row per item. The user jud
 ```
 
 - `title` is the page's name, two to four words. `lang` is the language of the quoted `context` and `versions` text.
+- For maths, set top-level `"math": true` and delimit expressions in context/version text with `$...$`. This loads KaTeX 0.16.47 from jsDelivr, so the review page needs internet. Newlines in versions are preserved.
 - `mode` is `approve` or `choose`. `approve` judges the last version, and earlier ones are shown for comparison. `choose` shows 2 to 4 versions, and the user picks one.
 - Flag covers everything else, including "none of these" and "B, but change a word".
 - `group` takes one or two levels, and becomes headings and jump links. A row can leave it out.
