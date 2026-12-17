@@ -64,7 +64,7 @@ Not mid-run. There is no back button. The stages run forward, and a wrong answer
 
 **Does it know what I've already set up?**
 
-Partly, and less than the launch reactions assumed. It reads the repo before it asks (your `.env` files, `docker-compose`, framework config, the `secrets.*` references in CI), so it scopes to values that are missing rather than starting from zero the way a README does. What it doesn't do is check the third-party service. If a key exists in your `.env` the wizard offers it back and Enter keeps it; if you already created the Stripe account but never saved the key, the wizard still sends you to the dashboard for it.
+Mostly. It reads the repo before it asks (your `.env` files, `docker-compose`, framework config, the `secrets.*` references in CI), so it scopes to values that are missing rather than starting from zero the way a README does. At run time, every stage that produces a file or remote state opens with a probe for that result and skips itself when the probe passes: a downloaded credentials file already in place (or waiting in `~/Downloads`), a resource a CLI can see, a saved token. A stage whose result no command can see (a switch flipped in a web console) writes a marker to a git-ignored progress file when it finishes, and the probe looks for that marker. If a key exists in your `.env` the wizard offers it back and Enter keeps it.
 
 **Where does it sit in the workflow, after grilling and the spec?**
 
@@ -88,7 +88,7 @@ It did. It's now model-invoked, so the agent reaches for it unprompted when it h
 - Every URL is opened before the value from that page is asked for. You're never asked to paste something you haven't been sent to fetch.
 - Secrets are typed blind. Nothing sensitive echoes into your scrollback.
 - Each stage fits one screen. Nothing you still need has scrolled away.
-- Ctrl-C and re-run picks up where you left off, offering the values already saved as defaults.
+- Ctrl-C and re-run picks up where you left off: stages already done say so and skip, and values already saved come back as defaults.
 - The final screen lists what it wrote, and separately lists what it couldn't do and you have to finish by hand.
 
 ## Where it fits
