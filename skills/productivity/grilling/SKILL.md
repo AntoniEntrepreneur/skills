@@ -90,4 +90,4 @@ A worked example:
 >
 > ➡️ **(b)** — the suffix is the only Level marker there is, so letting it drift costs every future reader a trip to the registry.
 
-The session is done when the frontier is empty: every branch of the design tree either asked or declared under `Assumed:`, nothing silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
+The session is done when the frontier is empty: every branch of the design tree either asked or declared under `Assumed:`, every fact looked up, nothing silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
