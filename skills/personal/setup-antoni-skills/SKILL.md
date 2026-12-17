@@ -24,13 +24,13 @@ Run `setup.py probe`. It prints JSON; a non-zero exit with "no GitHub remote" en
 | `docs`, `triage_labels` | the docs already in `docs/agents/`, and whether Matt's `triage-labels.md` is among them |
 | `glossary`, `adr`, `sandcastle` | whether `GLOSSARY.md`, `docs/adr/` and `.sandcastle/` exist |
 | `languages`, `folders`, `local_skills` | what `render` fills in from, shown so the draft can be checked |
-| `labels` | the tracker's label names, or null when `gh` failed |
+| `labels` | the label names on `repo`, or null when `gh` failed |
 
 With `content_file` null and both files present, read them and judge which holds the content.
 
 ## 2. Draft
 
-Run `setup.py render "$TMPDIR/agent-docs"`. It writes all six docs to that staging folder (never inside the repo) and says how many `<fill: …>` placeholders each holds:
+Run `setup.py render "${TMPDIR:-/tmp}/agent-docs"`. It writes all six docs to that staging folder (never inside the repo) and says how many `<fill: …>` placeholders each holds:
 
 - `issue-tracker.md`, `domain.md`: the templates verbatim.
 - `labels.md`: without `.sandcastle/`, the Sandcastle section and family are already dropped.
@@ -40,7 +40,7 @@ Run `setup.py render "$TMPDIR/agent-docs"`. It writes all six docs to that stagi
 
 Fill the placeholders in the staged copies of the docs `docs/agents/` lacks.
 
-**Converging an existing doc**: leave its staged copy alone and edit the repo's doc directly: keep every line it already has, including its own sections and wording, and add only the sections of the staged copy it lacks. A `triage-labels.md` moves into `labels.md`: its rows become the Triage labels table, and the file is deleted.
+**Converging an existing doc**: rewrite its staged copy as the repo's doc plus what it lacks: keep every line the repo's doc already has, including its own sections and wording, and add only the staged sections it is missing. A `triage-labels.md` folds into the staged `labels.md`: its rows become the Triage labels table. Nothing in the repo changes before step 4.
 
 Then draft the pointer lines for the content file. One bold-topic line per doc, each ending on the trigger that sends an agent there:
 
@@ -56,11 +56,11 @@ Without a `GLOSSARY.md`, the Domain language line points at `domain.md` alone. L
 
 ## 3. Confirm
 
-Run `setup.py install "$TMPDIR/agent-docs"` and `setup.py labels` without `--apply`. Show the user each new doc as staged, each converged doc's diff, the pointer lines, and the labels plan (what it creates, and what it edits back to the pack's colour and description). Done when the user approves, with their edits applied to the staged copies or the repo's docs.
+Run `setup.py install "${TMPDIR:-/tmp}/agent-docs"` and `setup.py labels` without `--apply`. Show the user each new doc as staged, each converged doc's diff against the repo's copy (`diff docs/agents/<doc> <staging>/<doc>`), the pointer lines, and the labels plan (what it creates, and what it edits back to the pack's colour and description). Done when the user approves, with their edits applied to the staged copies.
 
 ## 4. Write
 
-Run `setup.py install "$TMPDIR/agent-docs" --apply`: it copies each staged doc `docs/agents/` lacks, never overwrites one, and refuses while a doc it would copy still holds a placeholder. Write the pointer lines. Then run `setup.py labels --apply`: it creates the missing labels and edits drifted ones, and never deletes a label. The pack's colours and descriptions live in `setup.py`'s `LABELS` table, so every repo reads the same.
+Run `setup.py install "${TMPDIR:-/tmp}/agent-docs" --apply`: it copies each staged doc `docs/agents/` lacks, never overwrites one, and refuses while a doc it would copy still holds a placeholder. Copy each approved converged doc over the repo's own, delete a folded `triage-labels.md`, and write the pointer lines. Then run `setup.py labels --apply`: it creates the missing labels and edits drifted ones, and never deletes a label. The pack's colours and descriptions live in `setup.py`'s `LABELS` table, so every repo reads the same.
 
 ## 5. Done
 

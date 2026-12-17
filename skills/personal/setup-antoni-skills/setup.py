@@ -122,9 +122,9 @@ def github_repo(root):
 
 def tracked_files(root):
     """Return the repo's tracked paths, skipping dot-folders and vendored folders."""
-    out = run(["git", "ls-files"], cwd=root) or ""
+    out = run(["git", "ls-files", "-z"], cwd=root) or ""
     paths = []
-    for line in out.splitlines():
+    for line in filter(None, out.split("\0")):
         parts = line.split("/")
         if any(p.startswith(".") for p in parts[:-1]) or any(p in VENDORED for p in parts[:-1]):
             continue
@@ -161,10 +161,8 @@ def content_file(root):
     """Return which of AGENTS.md / CLAUDE.md holds the content, or None when neither or both do."""
     agents, claude = root / "AGENTS.md", root / "CLAUDE.md"
     if claude.is_file() and agents.is_file():
-        lines = claude.read_text(encoding="utf8").splitlines()
-        if any(line.strip() == "@AGENTS.md" for line in lines):
-            return "AGENTS.md"
-        return None
+        lines = [line.strip() for line in claude.read_text(encoding="utf8").splitlines() if line.strip()]
+        return "AGENTS.md" if lines == ["@AGENTS.md"] else None
     if agents.is_file():
         return "AGENTS.md"
     if claude.is_file():
@@ -186,12 +184,15 @@ def pointers(text):
     return sorted(found)
 
 
-def gh_labels():
-    """Return the tracker's labels as {name: (colour, description)}, or None when gh fails."""
-    out = run(["gh", "label", "list", "--limit", "1000", "--json", "name,color,description"])
+def gh_labels(repo):
+    """Return the repo's labels as {lowercased name: (name, colour, description)}, or None when gh fails.
+
+    Keyed by lowercase because GitHub label names are case-insensitive.
+    """
+    out = run(["gh", "label", "list", "--repo", repo, "--limit", "1000", "--json", "name,color,description"])
     if out is None:
         return None
-    return {l["name"]: (l["color"], l.get("description") or "") for l in json.loads(out)}
+    return {l["name"].lower(): (l["name"], l["color"], l.get("description") or "") for l in json.loads(out)}
 
 
 def probe(root):
@@ -203,7 +204,7 @@ def probe(root):
     content = content_file(root)
     text = (root / content).read_text(encoding="utf8") if content else ""
     docs_dir = root / "docs" / "agents"
-    labels = gh_labels()
+    labels = gh_labels(repo)
     return {
         "repo": repo,
         "agents_md": (root / "AGENTS.md").is_file(),
@@ -219,7 +220,7 @@ def probe(root):
         "languages": languages(paths),
         "folders": folders(paths),
         "local_skills": local_skills(root),
-        "labels": None if labels is None else sorted(labels),
+        "labels": None if labels is None else sorted(name for name, _, _ in labels.values()),
     }
 
 
@@ -345,24 +346,29 @@ def wanted_labels(root):
 
 def labels(root, apply):
     """Create the labels the tracker lacks and fix the drifted ones; never delete one."""
-    existing = gh_labels()
+    repo = github_repo(root)
+    if repo is None:
+        fail("no GitHub remote: this skill only writes the GitHub tracker", code=2)
+    existing = gh_labels(repo)
     if existing is None:
         fail("`gh label list` failed: check `gh auth status`")
     commands = []
     for name, colour, description in wanted_labels(root):
-        if name not in existing:
+        if name.lower() not in existing:
             print(f"create {name} ({colour}, {description!r})")
-            commands.append(["gh", "label", "create", name, "--color", colour, "--description", description])
+            commands.append(["gh", "label", "create", name, "--repo", repo, "--color", colour, "--description", description])
             continue
-        have_colour, have_description = existing[name]
+        have_name, have_colour, have_description = existing[name.lower()]
         changes = []
+        if have_name != name:
+            changes.append(f"name {have_name} -> {name}")
         if have_colour.lower() != colour.lower():
             changes.append(f"colour {have_colour} -> {colour}")
         if have_description != description:
             changes.append(f"description {have_description!r} -> {description!r}")
         if changes:
             print(f"edit   {name} ({'; '.join(changes)})")
-            commands.append(["gh", "label", "edit", name, "--color", colour, "--description", description])
+            commands.append(["gh", "label", "edit", have_name, "--repo", repo, "--name", name, "--color", colour, "--description", description])
         else:
             print(f"ok     {name}")
     if not apply:

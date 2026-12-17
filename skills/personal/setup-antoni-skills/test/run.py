@@ -238,6 +238,38 @@ def test_label_descriptions_fit():
     check("labels: descriptions fit", not long, long)
 
 
+def test_label_case_and_repo():
+    """A pack label under other capitalisation is edited, not re-created, and every gh call names origin's repo."""
+    existing = [{"name": "Bug", "color": "d73a4a", "description": "Something shipped behaves wrongly"}]
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp, labels=existing)
+        f.git("remote", "add", "upstream", "https://github.com/other/upstream.git")
+        f.setup("labels", "--apply")
+        calls = f.gh_calls()
+        created = [c[2] for c in calls if c[:2] == ["label", "create"]]
+        edited = [c for c in calls if c[:2] == ["label", "edit"]]
+        check("labels case: not re-created", "bug" not in created, created)
+        check("labels case: renamed", edited and edited[0][2] == "Bug" and edited[0][edited[0].index("--name") + 1] == "bug", edited)
+        listed = [json.loads(l) for l in f.log.read_text().splitlines()]
+        check("labels repo: all calls name origin", all(c[c.index("--repo") + 1] == "acme/widget" for c in listed), listed[:2])
+
+
+def test_probe_claude_md_with_content():
+    """A CLAUDE.md that imports AGENTS.md but has content of its own is not read as a pointer."""
+    files = {"CLAUDE.md": "@AGENTS.md\n\n## Agent skills\n\n### Issue tracker\n", "AGENTS.md": "# W\n"}
+    with tempfile.TemporaryDirectory() as tmp:
+        facts = json.loads(Fixture(tmp, files=files).setup("probe").stdout)
+        check("probe mixed claude.md: ambiguous", facts["content_file"] is None, facts["content_file"])
+
+
+def test_non_ascii_paths():
+    """Non-ASCII paths give their real folder and language, not git's quoted form."""
+    with tempfile.TemporaryDirectory() as tmp:
+        facts = json.loads(Fixture(tmp, files={"docs/r\u00e9sum\u00e9.py": ""}).setup("probe").stdout)
+        check("probe non-ascii: folder", facts["folders"] == ["docs"], facts["folders"])
+        check("probe non-ascii: language", facts["languages"] == ["Python"], facts["languages"])
+
+
 for test in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
     test()
 
