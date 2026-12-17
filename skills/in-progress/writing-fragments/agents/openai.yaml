@@ -1,5 +1,5 @@
 interface:
   display_name: "Writing Fragments"
-  short_description: "Mine raw writing fragments"
+  short_description: "Writing, explore: mine raw fragments, no structure yet"
 policy:
   allow_implicit_invocation: false
