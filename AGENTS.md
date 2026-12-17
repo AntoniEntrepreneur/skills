@@ -28,6 +28,8 @@ Every skill that dispatches a subagent says to start it with a fresh context win
 
 ## Agent skills
 
-### Triage labels
-
-Canonical names, unchanged. See `docs/agents/triage-labels.md`. Issues are judged against [`SCOPE.md`](./SCOPE.md).
+- **Layout**: [docs/agents/project-map.md](docs/agents/project-map.md) when locating skills, docs or scripts.
+- **Domain language**: [GLOSSARY.md](GLOSSARY.md) before naming concepts; [docs/agents/domain.md](docs/agents/domain.md) for glossary and ADR consumption.
+- **Documentation**: [docs/agents/documentation.md](docs/agents/documentation.md) before writing a doc, docstring, or comment.
+- **Skills**: [docs/agents/skills.md](docs/agents/skills.md) before editing a skill under `.claude/skills/`.
+- **Issues**: [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) when creating, fetching, labelling, or closing GitHub issues; [docs/agents/labels.md](docs/agents/labels.md) when choosing a label to apply, or reading what one already applied commits you to; [SCOPE.md](SCOPE.md) when judging whether an issue is in scope.
