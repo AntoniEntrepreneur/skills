@@ -1,5 +1,5 @@
 interface:
   display_name: "Mediumrare"
-  short_description: "Unpack the grilling questions you're stuck on — plain…"
+  short_description: "Unpack grilling questions in plain English"
 policy:
   allow_implicit_invocation: false

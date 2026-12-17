@@ -14,6 +14,19 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
+# KaTeX for a page whose text holds maths, from the CDN — a published page
+# carries no assets of its own. `pre-wrap` because a maths item's versions are
+# written as lines (a walkthrough's steps), and a braced `{,}` because KaTeX
+# otherwise spaces a Polish decimal comma as punctuation.
+MATH_HEAD = r"""<style>.version p { white-space: pre-wrap; } .version.judged p { font-weight: 400; }</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js"
+onload="document.querySelectorAll('.ctx dd, .version p').forEach(function(el) {
+renderMathInElement(el, {delimiters: [{left: '$', right: '$', display: false}],
+throwOnError: false, preProcess: function(math) {
+return math.replace(/(\d),(\d)/g, '$1{,}$2'); }}); });"></script>"""
+
 
 def fail(message):
     sys.exit(f"build.py: {message}")
@@ -202,6 +215,7 @@ def build(data):
         "SECTIONS": "".join(sections),
         "ROWS_DATA": rows_data,
         "SCRIPT": (HERE / "page.js").read_text(encoding="utf8"),
+        "MATH": MATH_HEAD if data.get("math") else "",
     }
     template = (HERE / "template.html").read_text(encoding="utf8")
     return re.sub(r"%%([A-Z_]+)%%", lambda m: values[m[1]], template), index
