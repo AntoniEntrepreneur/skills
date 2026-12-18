@@ -93,7 +93,7 @@ FALLBACK = {
             "signIn": "codex login",
         },
     },
-    "dockerfileShared": [r"^ARG AGENT_UID", r"^ARG AGENT_GID", r"/home/agent/\.local/bin", r"\bgh\b", r"python3", r'ENTRYPOINT \["sleep", "infinity"\]'],
+    "dockerfileShared": [r"^ARG AGENT_UID", r"^ARG AGENT_GID", r"/home/agent/\.local/bin", r"\bgit\b", r"\bgh\b", r"python3", r'ENTRYPOINT \["sleep", "infinity"\]'],
     "skills": {"pr": [".sandcastle/pr-prompt.md"], "tdd": [".sandcastle/implement-prompt.md"]},
 }
 
@@ -246,8 +246,9 @@ def fetch(root, staging, version):
 def edited(root, pack):
     """Return {path: why} for each pack-owned file in the repo that a copy would lose an edit to.
 
-    A recorded file is edited when its hash differs from pack.json's. A file pack.json doesn't record
-    is edited when it exists here with content other than the pack's.
+    A file that already matches the new pack is never edited, so a rerun after an interrupted update
+    passes. Otherwise a recorded file is edited when its hash differs from pack.json's, and a file
+    pack.json doesn't record is edited when it exists here at all.
     """
     record = installed(root) or {}
     recorded = record.get("files", {})
@@ -256,10 +257,15 @@ def edited(root, pack):
         target = root / path
         if not target.is_file():
             continue
+        source = pack.source(path)
+        if source.is_file() and target.read_bytes() == source.read_bytes():
+            continue
         if path in recorded:
             if sha256(target) != recorded[path]:
                 found[path] = "edited since the last install"
-        elif path in pack.files() and target.read_bytes() != pack.source(path).read_bytes():
+        elif path == GUARD_PATH:
+            found[path] = "exists here and differs from the pack's guard: an earlier setup-sandcastle copied it in unrecorded, or it is the project's own guard, which belongs at another path"
+        elif path in pack.files():
             found[path] = "exists here, untracked by pack.json, and differs from the pack"
     return found
 
@@ -317,8 +323,7 @@ def copy(root, staging, overwrite, apply):
         if action in ("create", "update"):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(pack.source(path), target)
-            if path.endswith(".py"):
-                target.chmod(0o755)
+            shutil.copymode(pack.source(path), target)
         elif action == "delete":
             target.unlink()
 

@@ -69,9 +69,9 @@ The loop can run each role on any agent the pack supports, chosen per run, so se
 
 Run `agents <dir>`. It checks each agent the pack's table names (Claude, `agy` and Codex today):
 
-- **Dockerfile.** The patterns every agent shares (the `agent` user with its UID and GID build args, `/home/agent/.local/bin` on `PATH`, `gh`, `python3`, the `sleep infinity` entrypoint) and each agent's installer. It also gives the Codex version to pin: the host's `codex --version`, because the host computes the hash that trusts the sandbox's hooks, else the example's pin. It only reports; fix every `missing` or `differs` line in the Dockerfile yourself.
+- **Dockerfile.** The patterns every agent shares (the `agent` user with its UID and GID build args, `/home/agent/.local/bin` on `PATH`, `git`, `gh`, `python3`, the `sleep infinity` entrypoint) and each agent's installer. It also gives the Codex version to pin: the host's `codex --version`, because the host computes the hash that trusts the sandbox's hooks, else the example's pin. It only reports; fix every `missing` or `differs` line in the Dockerfile yourself.
 - **Config fields** in `sandcastle.config.mts`. It reports each required field missing and each optional one unset. Add the required ones; set an optional one when the project has its subject (`codexRulesDir` when the project has Codex `.rules` files).
-- **Git guard hooks.** It merges the pack's guard into each agent's hooks file that doesn't call it yet. A project's own guard stays and runs alongside.
+- **Git guard hooks.** It merges the pack's guard into each agent's hooks file that doesn't call it yet. A project's own guard stays and runs alongside, as long as it lives somewhere other than `.agents/hooks/git_guard.py`, which belongs to the pack. If step 2 flags that path, an earlier version of this skill copied the guard in without recording it: overwrite it, unless the project changed it on purpose, in which case move the project's version to another path first.
 - **Skills** the pack's prompts call by name. It adds each one missing from an agent's skills folder with `npx skills add`.
 - **Makefile.** When the pack has `.sandcastle/sandcastle.mk`, it appends `include .sandcastle/sandcastle.mk`, so the project's default target stays first.
 

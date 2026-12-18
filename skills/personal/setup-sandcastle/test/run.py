@@ -42,6 +42,7 @@ FAKE = textwrap.dedent(
 
 PACK_FILES = {
     ".sandcastle/main.mts": "main\n",
+    ".sandcastle/run.sh": "#!/bin/sh\n",
     ".sandcastle/lib/projectConfig.mts": "config\n",
     ".sandcastle/pr-prompt.md": "use the pr skill\n",
     ".sandcastle/implement-prompt.md": "use the tdd skill\n",
@@ -54,7 +55,7 @@ GOOD_DOCKERFILE = textwrap.dedent(
     FROM node:22
     ARG AGENT_UID=1000
     ARG AGENT_GID=1000
-    RUN apt-get install -y gh python3
+    RUN apt-get install -y git gh python3
     USER ${AGENT_UID}:${AGENT_GID}
     RUN curl -fsSL https://claude.ai/install.sh | bash
     RUN curl -fsSL https://antigravity.google/cli/install.sh | bash
@@ -96,6 +97,8 @@ def make_pack(where, tag, files, manifest_extra=None, example_dockerfile=GOOD_DO
     manifest = {"engineVersion": "0.12.0", "sourceCommit": "abc", "files": sorted(files), "projectFiles": [".sandcastle/Dockerfile"]}
     manifest.update(manifest_extra or {})
     (where / "manifest.json").write_text(json.dumps(manifest))
+    if (where / ".sandcastle/run.sh").is_file():
+        (where / ".sandcastle/run.sh").chmod(0o755)
     git(where, "init", "-q")
     git(where, "add", "-A")
     git(where, "commit", "-q", "-m", tag)
@@ -216,7 +219,7 @@ def test_copy_and_record_install():
         check("copy: exit 0", out.returncode == 0, out.stderr)
         check("copy: pack file", f.read(".sandcastle/main.mts") == "main\n")
         check("copy: guard from the skill", f.read(".agents/hooks/git_guard.py") == GUARD.read_text())
-        check("copy: guard executable", os.access(f.root / ".agents/hooks/git_guard.py", os.X_OK))
+        check("copy: mode kept", os.access(f.root / ".sandcastle/run.sh", os.X_OK) and not os.access(f.root / ".sandcastle/main.mts", os.X_OK))
         out = f.setup("record", str(f.staging), "--apply")
         check("record: exit 0", out.returncode == 0, out.stderr)
         record = json.loads(f.read(".sandcastle/pack.json"))
@@ -261,6 +264,7 @@ def test_update_deletes_dropped_files():
         newer = dict(PACK_FILES)
         del newer["patches/@ai-hero+sandcastle+0.12.0.patch"]
         newer["patches/@ai-hero+sandcastle+0.13.0.patch"] = "new patch\n"
+        newer[".sandcastle/main.mts"] = "main v2\n"
         make_pack(f.packs / "v2", "v2", newer, {"engineVersion": "0.13.0"})
         staging2 = f.tmp / "staging2"
         f.env.update(FAKE_TAGS="v2", SANDCASTLE_PACK_URL=str(f.packs / "v2"))
@@ -269,6 +273,8 @@ def test_update_deletes_dropped_files():
         dry = f.setup("copy", str(staging2))
         check("update dry: delete", "delete patches/@ai-hero+sandcastle+0.12.0.patch" in dry.stdout, dry.stdout)
         f.setup("copy", str(staging2), "--apply")
+        rerun = f.setup("guard", str(staging2))
+        check("update interrupted: rerun guard clean", rerun.returncode == 0, rerun.stdout)
         check("update: old patch gone", not (f.root / "patches/@ai-hero+sandcastle+0.12.0.patch").exists())
         check("update: new patch", (f.root / "patches/@ai-hero+sandcastle+0.13.0.patch").is_file())
 
