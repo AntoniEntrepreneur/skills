@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ghost"
+  short_description: "Write or rewrite English prose without AI tells"
+policy:
+  allow_implicit_invocation: false
