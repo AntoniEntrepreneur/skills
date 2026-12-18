@@ -6,42 +6,44 @@ disable-model-invocation: true
 
 The pack, [AntoniEntrepreneur/sandcastle-loop](https://github.com/AntoniEntrepreneur/sandcastle-loop), has two kinds of file:
 
-- **Pack-owned files.** `manifest.json` lists them. This skill copies them in, and an update overwrites them.
+- **Pack-owned files.** `manifest.json` lists them, and the git guard at `.agents/hooks/git_guard.py` is one too. This skill copies them in, and an update overwrites them.
 - **Project-owned files.** `manifest.json`'s `projectFiles`, drafted from `examples/iletobedzie/`. A pack update never overwrites them, so a new version's requirements reach them only through step 6.
 
 `.sandcastle/pack.json` in the project records which version is installed and the hash of every pack-owned file. Its presence is what makes a run an **update** rather than an **install**.
+
+[setup.py](./setup.py) does the mechanical steps. Run it from the project's root as `python3 <this skill's folder>/setup.py <command>`; its `--help` lists the commands. Every command that changes the project prints its plan and writes nothing until you rerun it with `--apply`: read the plan, show the user what it will change, then apply.
 
 Work on a branch, and finish with a PR.
 
 ## 1. Fetch the version
 
-The version is the one the user named, otherwise the newest tag: `gh api repos/AntoniEntrepreneur/sandcastle-loop/tags --jq '.[0].name'`. No tags means no export has been merged yet; say so and stop.
+Pick a staging folder outside the project, such as `$TMPDIR/sandcastle`, and run `fetch <dir>`, adding `--version <tag>` if the user named one. It clones the newest tag otherwise, and says whether this is an install or an update.
 
-Clone it into a scratch directory: `git clone --quiet --depth 1 --branch <tag> https://github.com/AntoniEntrepreneur/sandcastle-loop <scratch>/pack`.
+`fetch` exits 2 in the loop's **source** repo (Iletobędzie: a `.sandcastle/lib/exportPlan.mts` with no `pack.json`), which exports to the pack and never installs from it. Stop there. It also stops when the pack has no tags yet; tell the user no export has been merged.
 
-A project with a `.sandcastle/lib/exportPlan.mts` but no `.sandcastle/pack.json` is the loop's **source** (Iletobędzie). It exports to the pack and never installs from it: stop.
+If it notes that the manifest has no `agents` key, the agent table in step 6 comes from `setup.py` itself. Say so to the user.
 
-**Done when** `<scratch>/pack/manifest.json` exists and you know whether this is an install or an update.
+**Done when** `fetch` succeeded and you know whether this is an install or an update.
 
-## 2. Guard the project's edits (update only)
+## 2. Guard the project's edits
 
-For each path in `pack.json`'s `files`, compare `shasum -a 256 <path>` with the recorded hash. A mismatch means someone edited a pack-owned file in this project, and an update would erase that edit. Show the diff between the project's file and `<scratch>/pack/<path>`, and ask how to proceed:
+Run `guard <dir>`. Exit 3 means someone edited a pack-owned file in this project, and copying would erase that edit; it prints each diff. Show the user each one and ask how to proceed:
 
 - move the edit into the source repo, so it comes back through an export;
 - move it into a project-owned file;
 - drop it.
 
-**Done when** every recorded file either matches its hash or has the user's decision.
+**Done when** `guard` exits 0, or every file it lists has the user's decision.
 
 ## 3. Copy the pack-owned files
 
-Copy every path in the new `manifest.json`'s `files` from `<scratch>/pack/` to the same path in the project. On an update, delete the paths that the old `pack.json` lists and the new manifest doesn't, so a file removed upstream goes away here too. This includes an engine patch for an older engine version.
+Run `copy <dir>`, then `copy <dir> --apply`. It copies every pack-owned file and, on an update, deletes the ones the new version dropped (an engine patch for an older engine, say). It refuses while a file from step 2 is still edited: once the user has decided, pass `--overwrite <path>` for each file whose edit has moved or been dropped.
 
-**Done when** the project's pack-owned files are byte-identical to the pack's.
+**Done when** `copy --apply` succeeded.
 
 ## 4. Draft the project-owned files (install, or a file that's missing)
 
-Each file in the manifest's `projectFiles` has a worked example in `<scratch>/pack/examples/iletobedzie/`. Draft this project's version by reading the project itself, never by copying Iletobędzie's values:
+`probe` lists which of them exist. Each has a worked example in `<dir>/pack/examples/iletobedzie/`. Draft this project's version by reading the project itself, never by copying Iletobędzie's values:
 
 | File | Read the project for |
 |---|---|
@@ -57,135 +59,46 @@ Show the user each draft before writing it.
 
 ## 5. Wire up `package.json`
 
-- `dependencies`: `@ai-hero/sandcastle` at exactly the manifest's `engineVersion`, with no caret, because the patch fits one version only.
-- `devDependencies`: `tsx`, `patch-package`.
-- `scripts`: `"sandcastle": "npx tsx .sandcastle/main.mts"`, `"postinstall": "patch-package"`.
+Run `wire <dir>`, then with `--apply`. It pins `@ai-hero/sandcastle` to exactly the pack's engine version (the patch fits one version only), adds `tsx` and `patch-package`, adds the `sandcastle` and `postinstall` scripts, and runs `npm install`. When the project already has a different script under one of those names, `wire` leaves it alone and says so: edit it by hand so it also runs the pack's command.
 
-Then run `npm install`; `patch-package` reports applying the Sandcastle patch.
+**Done when** `npm install` reports `patch-package` applying the Sandcastle patch.
 
 ## 6. Give every agent what it needs (install and update)
 
 The loop can run each role on any agent the pack supports, chosen per run, so set up all of them, whichever the project uses today. An update brings pack code that expects things in project-owned files, and this step is how they get there.
 
-Derive the requirements from the version being installed: `.sandcastle/main.mts` (its header and startup checks), `.sandcastle/lib/` (each agent's module, and `projectConfig.mts`), the prompts, and `examples/iletobedzie/`. The table below is the starting point. Where the pack disagrees, or supports an agent the table lacks, the pack wins.
+Run `agents <dir>`. It checks each agent the pack's table names (Claude, `agy` and Codex today):
 
-| Need | Claude | `agy` | Codex |
-|---|---|---|---|
-| `Dockerfile` | Claude Code installer, run as the agent user | Antigravity installer, run as the agent user | `npm install -g --prefix /home/agent/.local @openai/codex@<version>` and `mkdir -p /home/agent/.codex/sessions`, both as the agent user |
-| `sandcastle.config.mts` | none | none | `codexHooksFile: ".codex/hooks.json"`, plus `codexRulesDir` if the project has Codex `.rules` files |
-| Hooks file with a git guard | `.claude/settings.json` | `.agents/hooks.json` | `.codex/hooks.json` |
-| Skills | `.claude/skills/<name>` | `.agents/skills/<name>` | `.agents/skills/<name>` |
-| Host sign-in (step 8) | `CLAUDE_CODE_OAUTH_TOKEN` | `agy` | `codex login` |
+- **Dockerfile.** The patterns every agent shares (the `agent` user with its UID and GID build args, `/home/agent/.local/bin` on `PATH`, `git`, `gh`, `python3`, the `sleep infinity` entrypoint) and each agent's installer. It also gives the Codex version to pin: the host's `codex --version`, because the host computes the hash that trusts the sandbox's hooks, else the example's pin. It only reports; fix every `missing` or `differs` line in the Dockerfile yourself.
+- **Config fields** in `sandcastle.config.mts`. It reports each required field missing and each optional one unset. Add the required ones; set an optional one when the project has its subject (`codexRulesDir` when the project has Codex `.rules` files).
+- **Git guard hooks.** It merges the pack's guard into each agent's hooks file that doesn't call it yet. A project's own guard stays and runs alongside, as long as it lives somewhere other than `.agents/hooks/git_guard.py`, which belongs to the pack. If step 2 flags that path, an earlier version of this skill copied the guard in without recording it: overwrite it, unless the project changed it on purpose, in which case move the project's version to another path first.
+- **Skills** the pack's prompts call by name. It adds each one missing from an agent's skills folder with `npx skills add`.
+- **Makefile.** When the pack has `.sandcastle/sandcastle.mk`, it appends `include .sandcastle/sandcastle.mk`, so the project's default target stays first.
 
-Every agent also needs what the example `Dockerfile` shares between them: the `agent` user at `/home/agent` with the UID and GID build args, `/home/agent/.local/bin` on `PATH`, `git`, `gh`, `python3` for the guard, and the `sleep infinity` entrypoint.
+Compare `sandcastle.config.mts` with `lib/projectConfig.mts` too, for anything the table doesn't know about yet.
 
-For the Codex `<version>`, take the host's `codex --version`, because the host computes the hash that trusts the sandbox's hooks. With no Codex on the host, take the example's pin.
+Show the user the plan and your Dockerfile and config drafts, then run `agents <dir> --apply` and write the drafts. Commit everything, hooks, guard and skills included, because the sandbox works on a checkout of the branch.
 
-Compare `sandcastle.config.mts` with `lib/projectConfig.mts` too: every required field is set, and every optional field whose subject the project has.
-
-### Git guard
-
-A project's existing guard stays. It counts for an agent only when that agent's hooks file calls it on shell commands. Where there is none, copy [git_guard.py](git_guard.py), from this skill's folder, to `.agents/hooks/git_guard.py` and call it from each hooks file that lacks a guard, merging into what the file already holds.
-
-`.codex/hooks.json`. Codex refuses to start in the loop without it. The sandbox installs it at user level, so find the script from the repo root, never by a relative path:
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "^Bash$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/.agents/hooks/git_guard.py\" codex",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-`.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.agents/hooks/git_guard.py claude" }]
-      }
-    ]
-  }
-}
-```
-
-`.agents/hooks.json`, where `agy` runs the command from `.agents/`:
-
-```json
-{
-  "git-guard": {
-    "PreToolUse": [
-      {
-        "matcher": "run_command",
-        "hooks": [{ "type": "command", "command": "python3 hooks/git_guard.py agy" }]
-      }
-    ]
-  }
-}
-```
-
-### Skills
-
-The pack's prompts call these skills by name:
-
-| Skill | Used by |
-|---|---|
-| `pr` | `pr-prompt.md`, the PR writer |
-| `tdd` | `implement-prompt.md`, the implementer |
-
-For each one missing from `.claude/skills/<name>/SKILL.md` or `.agents/skills/<name>/SKILL.md`, run `npx skills add AntoniEntrepreneur/skills -a claude-code antigravity-cli -s <name>`. It puts the skill in `.agents/skills/<name>/`, where `agy` and Codex read it, and symlinks `.claude/skills/<name>` to it for Claude.
-
-When a pack prompt starts naming a new skill, add it to this table.
-
-### Write it
-
-Draft every missing piece and show the user the drafts and diffs before writing. Add to existing files and leave the rest of their content as it is.
-
-Commit everything, hooks, guard and skills included, because the sandbox works on a checkout of the branch.
-
-**Done when** each cell of the requirements table, the shared image needs and both skills are either already there or added with the user's approval. Report any the user declined, with the agent that will fail without it.
-
-### Makefile
-
-If the version has `.sandcastle/sandcastle.mk`, make sure the project's Makefile has the line `include .sandcastle/sandcastle.mk`. Append it at the end, so the project's default target stays first. With no Makefile, create one holding that line.
+**Done when** a rerun of `agents <dir>` reports nothing left to fix, or the user declined a line; report each declined one with the agent that will fail without it.
 
 ## 7. Record the version
 
-Write `.sandcastle/pack.json`:
-
-```json
-{ "version": "<tag>", "engineVersion": "<manifest engineVersion>", "files": { "<path>": "<sha256>" } }
-```
-
-Include every path in the manifest's `files`.
+Run `record <dir>`, then with `--apply`. It writes `.sandcastle/pack.json` and refuses while a pack-owned file still differs from the pack.
 
 ## 8. Things only the user can do
 
-Ask on an update too, for any that is missing.
+Run `chores`. Ask the user for each item it reports missing, on an update too.
 
-- `.sandcastle/.env` (gitignored by the pack's `.sandcastle/.gitignore`) needs `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) and `GH_TOKEN`. The user pastes them in; never read the file back.
+- `.sandcastle/.env` (gitignored by the pack's `.sandcastle/.gitignore`) needs `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) and `GH_TOKEN`. `chores` names the missing keys and never prints a value. The user pastes them in; never read the file yourself.
 - To run a role on `agy`, run `agy` once on the host and sign in. To run one on Codex, run `codex login` on the host.
-- The `sandcastle` label admits an issue: `gh label create sandcastle` if `gh label list --search sandcastle` shows none.
+- The `sandcastle` label admits an issue. `chores --apply` creates it when the repo lacks it.
 
 ## 9. Verify
 
-1. `node --test .sandcastle/lib/` passes.
-2. `SANDCASTLE_DRY_RUN=1 npm run sandcastle` plans without error. It reports the sandbox image as missing until the first real run builds it.
-3. For each other agent, the same dry run with `-- --implementer <agent>`. This runs its startup checks: sign-in, and for Codex that every hook in `codexHooksFile` can be trusted. An agent the user hasn't signed in to stops here; say which checks were skipped.
-4. Commit on the branch and open a PR named after the version.
+1. Run `verify <dir>`. It runs `node --test .sandcastle/lib/` and `SANDCASTLE_DRY_RUN=1 npm run sandcastle` once per agent, with `-- --implementer <agent>` for each agent other than Claude. It prints each exit code and the end of each failing run's output. The dry run reports the sandbox image as missing until the first real run builds it.
+2. Read each failure. An agent the user hasn't signed in to fails its startup checks (sign-in, and for Codex that every hook in `codexHooksFile` can be trusted); name those as skipped. Anything else is a real break: fix it.
+3. Commit on the branch and open a PR named after the version.
 
 **Done when** the checks pass, or each skipped one is named in the PR, and the PR is open.
+
+After changing `setup.py` or `git_guard.py`, run `python3 test/run.py` from this folder.
