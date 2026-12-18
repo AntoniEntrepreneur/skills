@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ghost (PL)"
+  short_description: "Pisz albo przepisuj polską prozę bez śladów AI"
+policy:
+  allow_implicit_invocation: false
