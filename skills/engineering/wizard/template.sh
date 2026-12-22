@@ -23,6 +23,7 @@ fi
 TOTAL_STAGES=0
 
 _STAGE_INDEX=0
+_KEEP_SCREEN=0    # set by already_done so its note stays on screen
 ENV_FILE="${ENV_FILE:-.env}"
 WRITTEN_ENV=()    # KEYs written to ENV_FILE this run
 WRITTEN_SECRET=() # secret NAMEs set this run
@@ -43,17 +44,30 @@ banner() {
   printf '%s  %s stages%s\n\n' "$DIM" "$TOTAL_STAGES" "$RESET"
   printf '%s  You drive the browser; this wizard tells you exactly what to do and\n' "$DIM"
   printf '  captures the values you copy back. Stop any time with Ctrl-C and re-run\n'
-  printf '  later, since it remembers values already saved.%s\n' "$RESET"
+  printf '  later: it skips the stages already done and resumes where you left off.%s\n' "$RESET"
   pause "Ready to start?"
 }
 
 # stage "Name" clears the screen, then announces a stage and shows progress.
-# Clearing keeps only the current step on screen.
+# Clearing keeps only the current step on screen; after a skipped stage it
+# keeps the screen, so a resumed run shows what it skipped.
 stage() {
-  _clear
+  (( _KEEP_SCREEN )) || _clear
+  _KEEP_SCREEN=0
   _STAGE_INDEX=$((_STAGE_INDEX + 1))
   printf '\n%s%s▸ Stage %s/%s · %s%s\n' \
     "$BOLD" "$BLUE" "$_STAGE_INDEX" "$TOTAL_STAGES" "$1" "$RESET"
+}
+
+# already_done "what" PROBE [ARGS...] runs the PROBE command; when it passes, the
+# stage's result already exists, so it notes "already done" and succeeds, and the
+# caller skips the stage:
+#   if ! already_done "client saved" test -s client.json; then ...stage...; fi
+already_done() {
+  local what="$1"; shift
+  "$@" >/dev/null 2>&1 || return 1
+  printf '  %s✓ already done:%s %s\n' "$GREEN" "$RESET" "$what"
+  _KEEP_SCREEN=1
 }
 
 # say "..." prints a plain instruction line.
