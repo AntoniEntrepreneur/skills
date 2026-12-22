@@ -17,6 +17,10 @@ import sys
 # Global git options whose value is the next word.
 VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 SHELLS = {"bash", "sh", "zsh"}
+NAMES_SHELL = re.compile(r"(?<![^\s;&|(/])(?:bash|sh|zsh)(?![^\s;&|)<])")
+HEREDOC = re.compile(
+    r"""<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\.|[^\s;&|()<>'"\\])+)"""
+)
 
 
 def flag(args, short, long):
@@ -59,14 +63,82 @@ def judge_git(args):
     return None
 
 
+def read_heredoc(command, start, strip_tabs, delimiter):
+    """Return the body of a heredoc and where its closing line ends, or None."""
+    position = start
+    while position < len(command):
+        end = command.find("\n", position)
+        end = len(command) if end < 0 else end
+        line = command[position:end]
+        if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+            return command[start:position], end
+        position = end + 1
+    return None
+
+
+def strip_text(command):
+    """Drop comments and the heredoc bodies that no shell runs."""
+    out, stack, pending = [], [], []
+    i = line_start = 0
+    while i < len(command):
+        char, quoted = command[i], stack[-1:] == ['"']
+        step = 1
+        if char == "\\":
+            step = 2
+        elif command.startswith("$(", i):
+            stack.append("(")
+            step = 2
+        elif char == '"':
+            stack.pop() if quoted else stack.append('"')
+        elif quoted:
+            pass
+        elif char == "'":
+            end = command.find("'", i + 1)
+            step = (len(command) if end < 0 else end + 1) - i
+        elif char == "(":
+            stack.append("(")
+        elif char == ")" and stack:
+            stack.pop()
+        elif char == "#" and (i == 0 or command[i - 1] in " \t\n;&|()"):
+            end = command.find("\n", i)
+            i = len(command) if end < 0 else end
+            continue
+        elif command.startswith("<<<", i):
+            step = 3
+        elif match := HEREDOC.match(command, i):
+            dash, word = match.groups()
+            pending.append(
+                (bool(dash), re.sub(r"""['"\\]""", "", word), bool(set(word) & set("'\"\\")))
+            )
+            step = match.end() - i
+        out.append(command[i : i + step])
+        i += step
+        if char != "\n":
+            continue
+        run_by_shell = NAMES_SHELL.search(command[line_start : i - 1])
+        while pending:
+            strip_tabs, delimiter, literal = pending.pop(0)
+            found = read_heredoc(command, i, strip_tabs, delimiter)
+            if not found:
+                break  # Unterminated: judge the rest as commands.
+            body, end = found
+            # An unquoted delimiter lets the body run substitutions.
+            if run_by_shell or (not literal and ("$(" in body or "`" in body)):
+                out.append(strip_text(body))
+            i = end + 1
+        line_start = i
+    return "".join(out)
+
+
 def judge(command):
     """Return why a shell command line is refused, or None."""
     lexer = shlex.shlex(
-        command.replace("\\\n", " ").replace("\n", " ; "),
+        strip_text(command.replace("\\\n", " ")).replace("\n", " ; "),
         posix=True,
         punctuation_chars=True,
     )
     lexer.whitespace_split = True
+    lexer.commenters = ""  # strip_text has removed them, one line at a time.
     simple = [[]]
     for token in lexer:
         if set(token) <= set(";&|()"):

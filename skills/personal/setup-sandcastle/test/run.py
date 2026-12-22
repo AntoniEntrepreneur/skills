@@ -404,6 +404,37 @@ def test_chores():
         check("chores label exists: ok", "ok      label sandcastle" in out.stdout and not any(c[:2] == ["label", "create"] for c in f.calls("gh")), out.stdout)
 
 
+def test_git_guard():
+    """The guard skips text that no shell runs, and still refuses what one does."""
+    reset = "git reset --hard"
+    allow = {
+        "quoted heredoc": "gh issue comment 1 --body-file - <<'EOF'\nthe tutor's note\nEOF",
+        "heredoc only quoting git": f"cat <<'EOF'\n{reset}\nit's\nEOF",
+        "tab-stripped heredoc": f"cat <<-EOF\n\tit's {reset}\n\tEOF",
+        "heredoc in a substitution": "git commit -m \"$(cat <<'EOF'\nthe tutor's \"note\"\nEOF\n)\"",
+        "two heredocs": f"cat <<A <<B\nit's\nA\n{reset}\nB",
+        "comment naming git": f"ls # don't {reset}",
+    }
+    refuse = {
+        "after a comment line": f"# tidy up\n{reset}",
+        "after a mid-word hash": f"echo a#b; {reset}",
+        "after a heredoc": f"cat <<'EOF'\nit's\nEOF\n{reset}",
+        "heredoc into bash": f"bash <<'EOF'\n{reset}\nEOF",
+        "heredoc piped to sh": f"cat <<'EOF' | sh\n{reset}\nEOF",
+        "substitution in a heredoc": f"cat <<EOF\n$({reset})\nEOF",
+        "quoted heredoc marker": f'echo "<<EOF"\n{reset}\nEOF',
+        "commented heredoc marker": f"# <<EOF\n{reset}\nEOF",
+        "here-string": f"cat <<< EOF\n{reset}\nEOF",
+        "shift in arithmetic": f"echo $((1<<2))\n{reset}",
+        "unterminated heredoc": f"cat <<EOF\n{reset}",
+    }
+    for want, cases in ((0, allow), (2, refuse)):
+        for name, command in cases.items():
+            payload = json.dumps({"tool_input": {"command": command}})
+            out = subprocess.run([sys.executable, str(GUARD), "claude"], input=payload, capture_output=True, text=True)
+            check(f"git guard {name}: exit {want}", out.returncode == want, out.stderr)
+
+
 def test_verify():
     """Verify runs the unit tests and a dry run per agent, and fails when one fails."""
     with tempfile.TemporaryDirectory() as tmp:
