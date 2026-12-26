@@ -10,6 +10,7 @@ import html
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -174,6 +175,9 @@ def build(data):
                 "mode": mode,
                 "judged": row["versions"][-1]["text"] if mode == "approve" else None,
                 "versions": row["versions"],
+                "context": row.get("context") or [],
+                "tags": row.get("tags") or [],
+                "order": n,
             }
     if not index:
         fail("every row is locked, so there is nothing to review")
@@ -221,6 +225,12 @@ def build(data):
     return re.sub(r"%%([A-Z_]+)%%", lambda m: values[m[1]], template), index
 
 
+def in_temporary_directory(path):
+    roots = (tempfile.gettempdir(), "/tmp")
+    path = path.resolve()
+    return any(path.is_relative_to(Path(root).resolve()) for root in roots)
+
+
 def main():
     if len(sys.argv) != 3:
         fail("usage: build.py <rows.json> <page.html>")
@@ -234,6 +244,13 @@ def main():
     print(
         f"{len(index)} rows to review, {len(data['rows']) - len(index)} locked, {len(page)} bytes: {out}"
     )
+    if in_temporary_directory(out):
+        print(
+            "build.py: warning: the output is in a temporary directory and may be gone "
+            "before the answers are read back. Keep the published page's URL: "
+            "tally.py can work from the page alone.",
+            file=sys.stderr,
+        )
 
 
 if __name__ == "__main__":

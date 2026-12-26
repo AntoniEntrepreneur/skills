@@ -2,7 +2,7 @@
 
 A settled round holds two kinds of signal. Flag notes and `choose` picks show rules the user applies but hasn't written down. Approved rewrites show text that may still sit, unchanged, in other places. Turn both into rows of a follow-up round, where the user accepts or rejects each rule and each proposed change.
 
-1. **Tally.** Count flags, picks and approvals, by group and by tag.
+1. **Tally.** Take the counts by group and by tag from the tally script's output (step 4 of [SKILL.md](./SKILL.md)).
 
 2. **Draft candidate rules.** Group the flag notes by the mistake they correct, and the picks by what the picked version consistently does that the others don't; a run of 3 or more picks pointing the same way is a group. Write each group as one rule, with a before and after from the rows. A note that fits no group is a one-off.
 

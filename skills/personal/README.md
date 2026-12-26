@@ -8,7 +8,7 @@ Skills I wrote myself, not part of Matt's upstream, not promoted in the plugin.
 - **[ghost-pl](./ghost-pl/SKILL.md)**: The same for Polish prose, with Polish tells and typography.
 - **[implement-iso](./implement-iso/SKILL.md)**: Implement a piece of work in an isolated worktree and branch, then push and open a PR.
 - **[mediumrare](./mediumrare/SKILL.md)**: Unpack the grilling questions you're stuck on, in plain English, every option kept, trade-offs spelled out.
-- **[review-page](./review-page/SKILL.md)**: Put drafted items on a private page to approve, flag or choose between row by row, then read back the results and look for patterns.
+- **[review-page](./review-page/SKILL.md)**: Put drafted items on a private page to approve, flag or choose between row by row, then tally the results exactly and look for patterns.
 - **[setup-antoni-skills](./setup-antoni-skills/SKILL.md)**: Set up a repo's `docs/agents/` layer and the `AGENTS.md` pointers to it, or converge an older setup.
 - **[setup-sandcastle](./setup-sandcastle/SKILL.md)**: Install the Sandcastle loop from [sandcastle-loop](https://github.com/AntoniEntrepreneur/sandcastle-loop) into a project, or update it.
 - **[quiz](./quiz/SKILL.md)**: Feynman-style quiz on your personal dev glossary, to promote a term from introduced to known.
