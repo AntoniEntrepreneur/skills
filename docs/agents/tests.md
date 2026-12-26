@@ -1,6 +1,6 @@
 # Skill tests
 
-`npm test` runs every suite, and CI runs the same command on each pull request. It needs Python 3 and, for `review-page`, Chrome (set `CHROME` if it isn't in a usual place). Chrome fails to start inside an agent's Bash sandbox on macOS, so run it outside.
+`npm test` runs every suite, and CI runs the same command on each pull request. It needs Python 3 and, for `review-page`, Chrome (set `CHROME` if it isn't in a usual place). Full Chrome fails to start inside an agent's Bash sandbox on macOS: `npx playwright install chromium-headless-shell` installs the headless shell, which runs there.
 
 ## Adding a suite
 
