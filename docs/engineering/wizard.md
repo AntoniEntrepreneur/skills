@@ -21,7 +21,7 @@ Don't reach for it to *decide* what to build; for that, [grill-with-docs](https:
 
 ## Prerequisites
 
-None to generate one. The wizard it writes runs on bash, and uses `gh` when a stage sets a GitHub secret or variable. If `gh` is missing or not authenticated, the run does not fail. That stage shows a warning, and the closing summary tells you what to set by hand.
+Python 3 to generate one. The wizard it writes runs on bash, including macOS's 3.2, and uses `gh` when a stage sets a GitHub secret or variable. If `gh` is missing or not authenticated, the run does not fail. That stage shows a warning, and the closing summary tells you what to set by hand.
 
 ## Stages
 
@@ -43,7 +43,9 @@ For each captured value, scoping decides where it goes:
 
 The [template](https://github.com/mattpocock/skills/blob/main/skills/engineering/wizard/template.sh) ships the whole experience: progress with time remaining, confirmation gates, cross-platform URL opening including WSL, hidden entry for secrets, idempotent `.env` upserts, `gh secret` / `gh variable` writes, and a closing summary of everything it had to skip. Everything above the `STAGES` marker is a fixed library, identical in every wizard and never hand-edited. Because the library never changes, every wizard behaves the same way. The only work per wizard is to scope the procedure and author its stages.
 
-The agent that writes a wizard never runs it end to end, because the script opens browsers and waits for human input. The agent checks it statically instead: `bash -n`, `shellcheck` where available, and a trace that every value lands where scoping said it would, with every `set_secret` name matching a real `secrets.*` reference in CI. So the first run is yours, and that run is the test.
+The agent doesn't copy the library by hand. A script in the skill folder, `wizard.py new`, writes the wizard with the library and an empty stage block. It needs Python 3.
+
+The agent that writes a wizard never runs it end to end, because the script opens browsers and waits for human input. The agent checks it statically instead. `wizard.py check` must pass: the library is unchanged, the stage count matches the stages, the syntax is valid, nothing needs bash 4 (macOS ships 3.2), and `shellcheck` has no warnings where it is installed. The agent also traces that every value lands where scoping said it would, with every `set_secret` name matching a real `secrets.*` reference in CI. So the first run is yours, and that run is the test.
 
 ## Ephemeral by default
 
@@ -88,6 +90,7 @@ It did. It's now model-invoked, so the agent reaches for it unprompted when it h
 - Every URL is opened before the value from that page is asked for. You're never asked to paste something you haven't been sent to fetch.
 - Secrets are typed blind. Nothing sensitive echoes into your scrollback.
 - Each stage fits one screen. Nothing you still need has scrolled away.
+- The agent reports that `wizard.py check` passed, and says so if `shellcheck` was skipped.
 - Ctrl-C and re-run picks up where you left off: stages already done say so and skip, and values already saved come back as defaults.
 - The final screen lists what it wrote, and separately lists what it couldn't do and you have to finish by hand.
 
