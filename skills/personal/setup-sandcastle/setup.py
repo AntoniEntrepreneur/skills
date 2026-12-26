@@ -12,7 +12,8 @@ outside the repo: `fetch` fills it and every later command reads the pack from i
   agents <dir>                      check the Dockerfile and config, merge the git guard hooks, add skills, include the Makefile;
                                     exits 4 when a write is blocked, printing the command that finishes it
   record <dir>                      write .sandcastle/pack.json
-  chores                            name the .env keys still missing and create the `sandcastle` label
+  chores                            name the .env keys still missing, print the wizard command for them and
+                                    create the `sandcastle` label
   verify                            run the pack's tests and one dry run per agent, and report each exit code
 
 `copy`, `wire`, `agents`, `record` and `chores` print their plan and change nothing without --apply.
@@ -577,23 +578,32 @@ def record(root, staging, apply):
 
 
 def env_keys(path):
-    """Return the names of the keys a .env file sets to something non-empty. Values never leave this function."""
+    """Return the names of the keys a .env file sets to something non-empty. Values never leave this function.
+
+    Lines are read the way Sandcastle's parser reads them: `export KEY=` names no key it looks for.
+    """
     keys = set()
     if not path.is_file():
         return keys
-    for line in path.read_text(encoding="utf8").splitlines():
-        match = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", line)
-        if match and match.group(2).strip().strip("'\"") and not line.lstrip().startswith("#"):
-            keys.add(match.group(1))
+    for line in path.read_text(encoding="utf8").split("\n"):
+        key, equals, value = line.strip().partition("=")
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        if equals and value and not key.startswith("#"):
+            keys.add(key.strip())
     return keys
 
 
 def chores(root, apply):
-    """Name the .env keys still missing, list the host sign-ins, and create the `sandcastle` label."""
+    """Name the .env keys still missing, print the wizard command that collects them, and create the `sandcastle` label."""
     have = env_keys(root / ENV_FILE)
     for key in ENV_KEYS:
         print(f"{'ok     ' if key in have else 'missing'} {ENV_FILE}: {key}")
-    print("sign in on the host, once each: `agy` (for agy), `codex login` (for Codex)")
+    if not have.issuperset(ENV_KEYS):
+        # Absolute paths: the user's terminal is in another working directory.
+        print("For the user to run in their own terminal, never an agent:")
+        print(f"  cd {shlex.quote(str(root))} && {shlex.join(['bash', str(HERE / 'wizard.sh')])}")
     out = run(["gh", "label", "list", "--search", "sandcastle", "--json", "name"], cwd=root)
     if out is None:
         fail("`gh label list` failed: check `gh auth status`")
