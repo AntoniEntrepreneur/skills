@@ -11,4 +11,4 @@ Skills I wrote myself, not part of Matt's upstream, not promoted in the plugin.
 - **[setup-antoni-skills](./setup-antoni-skills/SKILL.md)**: Set up a repo's `docs/agents/` layer and the `AGENTS.md` pointers to it, or converge an older setup.
 - **[setup-sandcastle](./setup-sandcastle/SKILL.md)**: Install the Sandcastle loop from [sandcastle-loop](https://github.com/AntoniEntrepreneur/sandcastle-loop) into a project, or update it.
 - **[quiz](./quiz/SKILL.md)**: Feynman-style quiz on your personal dev glossary, to promote a term from introduced to known.
-- **[tracker](./tracker/SKILL.md)**: Read GitHub issues and claim tickets in your own repo, never a fork's parent.
+- **[tracker](./tracker/SKILL.md)**: Read, claim and publish GitHub issues in your own repo, never a fork's parent.
