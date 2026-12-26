@@ -2,6 +2,9 @@
 """Run the page against a fake store with slow echoes, in headless Chrome. Exits non-zero on a failure.
 
 Run it after changing page.js, template.html or build.py. Set CHROME if Chrome isn't in a usual place.
+
+In a macOS command sandbox, full Chrome can't start. Playwright's headless shell can, so it is tried first:
+`npx playwright install chromium-headless-shell` installs it.
 """
 
 import html
@@ -19,12 +22,26 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 import build  # noqa: E402
 
+HEADLESS_SHELLS = sorted(
+    (Path.home() / "Library/Caches/ms-playwright").glob("chromium_headless_shell-*/*/chrome-headless-shell"),
+    key=lambda path: int(path.parts[-3].rsplit("-", 1)[1]),
+    reverse=True,
+)
+
 CHROME_PATHS = [
+    *HEADLESS_SHELLS,
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     shutil.which("google-chrome"),
     shutil.which("chromium"),
     shutil.which("chromium-browser"),
 ]
+
+
+def launch_command():
+    chrome = find_chrome()
+    # The macOS sandbox refuses the Mach port that Chrome's child processes connect through.
+    single = sys.platform == "darwin" and Path(chrome).name == "chrome-headless-shell"
+    return [chrome, *(["--single-process"] if single else [])]
 
 
 def find_chrome():
@@ -49,7 +66,7 @@ def run_page(page):
         path.write_text(wrapped, encoding="utf8")
         dom = subprocess.run(
             [
-                find_chrome(),
+                *launch_command(),
                 "--headless=new",
                 "--disable-gpu",
                 f"--user-data-dir={tmp}/profile",
