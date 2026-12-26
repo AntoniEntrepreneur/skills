@@ -59,7 +59,9 @@ Show the user each draft before writing it.
 
 ## 5. Wire up `package.json`
 
-Run `wire <dir>`, then with `--apply`. It pins `@ai-hero/sandcastle` to exactly the pack's engine version (the patch fits one version only), adds `tsx` and `patch-package`, adds the `sandcastle` and `postinstall` scripts, and runs `npm install`. When the project already has a different script under one of those names, `wire` leaves it alone and says so: edit it by hand so it also runs the pack's command.
+Run `wire <dir>`, then with `--apply`. It pins `@ai-hero/sandcastle` to exactly the pack's engine version (the patch fits one version only), adds `tsx` and `patch-package`, adds the `sandcastle` and `postinstall` scripts, adds `node_modules/`, `.claude/worktrees/` and `.DS_Store` to `.gitignore`, and runs `npm install`.
+
+The `sandcastle` script is `node --import tsx .sandcastle/main.mts`, which needs no local socket, so it runs in a sandboxed shell. `wire` migrates the older `npx tsx` form. When the project already has a different script under one of those names, `wire` leaves it alone and says so: edit it by hand so it also runs the pack's command.
 
 **Done when** `npm install` reports `patch-package` applying the Sandcastle patch.
 
@@ -77,7 +79,9 @@ Run `agents <dir>`. It checks each agent the pack's table names (Claude, `agy` a
 
 Compare `sandcastle.config.mts` with `lib/projectConfig.mts` too, for anything the table doesn't know about yet.
 
-Show the user the plan and your Dockerfile and config drafts, then run `agents <dir> --apply` and write the drafts. Commit everything, hooks, guard and skills included, because the sandbox works on a checkout of the branch.
+Show the user the plan and your Dockerfile and config drafts, then run `agents <dir> --apply` and write the drafts.
+
+Exit 4 means a write was blocked, usually a sandbox protecting the agent's own settings file. Everything else is written, and the output names what was blocked and ends with a command that finishes the job. Give the user that command exactly as printed, to run in their own terminal, and wait until they have. Then commit everything, hooks, guard and skills included, because the sandbox works on a checkout of the branch.
 
 **Done when** a rerun of `agents <dir>` reports nothing left to fix, or the user declined a line; report each declined one with the agent that will fail without it.
 
