@@ -8,10 +8,14 @@ PRs here merge as **squash** commits, so `git branch --merged` and `git cherry` 
 
 ## 1. Sync
 
+Start from the main checkout, the first entry of `git worktree list`: a linked worktree you are working in reads as in use and cannot be removed. If the session can't move there, ask the user to rerun from there.
+
 ```bash
 git fetch --prune
 git merge-base --is-ancestor main origin/main && git branch -f main origin/main
 ```
+
+With `main` checked out there, `git branch -f` refuses: run `git merge --ff-only origin/main` instead.
 
 A `main` that has diverged from `origin/main` stays as it is; note it for the report. `main`, `production` and the checked-out branch, local or on `origin`, are never candidates. `production` is the branch Railway deploys, and its diff is always on `origin/main`, so every check below would call it landed.
 
@@ -105,11 +109,10 @@ Done when every item has an answer, or sits untouched on the page.
 
 ## 7. Delete, hand over, and report
 
-Run everything except the local branch deletes yourself:
+Run everything except the branch deletes, local and on `origin`, yourself:
 
 ```bash
 git worktree remove <path>
-git push origin --delete <branch>   # when it exists on origin
 git stash drop stash@{<n>}          # highest index first
 git worktree prune
 gh issue list --label <label> --state all --limit 1000 --json number -q '.[].number'
@@ -121,17 +124,19 @@ Deleting a label also strips it from the closed issues that carried it, so list 
 
 Use plain `git worktree remove`. If it refuses, the worktree is dirty: reclassify the branch as **in use** and leave it.
 
-Local branches are the user's to delete: squash-merged branches need `git branch -D`. End the report with one line the user pastes into the prompt, naming every branch approved for deletion:
+Branch deletes are the user's to run: the git guard refuses forced branch deletions, which squash-merged branches need, and remote deletions. End the report with one line the user pastes into the prompt, naming every branch approved for deletion:
 
 ```
-! git branch -D <branch> <branch> …
+! git branch -D <branch> <branch> … ; git push origin --delete <branch> <branch> …
 ```
 
-When the user approved every branch the prune dry-run listed, those branches go in the paste line as one `npm run sandcastle -- prune`, which deletes exactly that list.
+`git branch -D` names the local branches and `git push` those that exist on `origin`. Drop a half that has none.
+
+When the user approved every branch the prune dry-run listed, those branches go in the paste line's `git branch -D` half as one `npm run sandcastle -- prune`, which deletes exactly that list.
 
 Report:
 
-- **Deleted:** each branch with its tip SHA (`git branch <name> <sha>` restores it), marking the local copies the paste line still has to delete; each label with its color, description, and the issues that carried it.
+- **Deleted:** each branch with its tip SHA (`git branch <name> <sha>` restores it), marking the branches the paste line still has to delete; each label with its color, description, and the issues that carried it.
 - **Worktrees removed:** each path with its branch, which still exists.
 - **Kept:** each branch with its reason, and each worktree kept for ignored files that are not rebuildable, with those files.
 - **Undecided:** each item left untouched on the review page.
