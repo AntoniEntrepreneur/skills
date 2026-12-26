@@ -101,6 +101,8 @@ If you cannot state the prediction, the hypothesis is a vibe: discard or sharpen
 
 Each probe must map to a specific prediction from Phase 3. **Change one variable at a time.**
 
+**Confirm that one probe prints before adding more.** Run the loop with the first one in place and see its output: silence from a probe that never ran, or whose output is swallowed, looks like evidence.
+
 Tool preference:
 
 1. **Debugger / REPL inspection** if the env supports it. One breakpoint beats ten logs.
