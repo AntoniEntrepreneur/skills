@@ -31,4 +31,5 @@ Every skill that dispatches a subagent says to start it with a fresh context win
 - **Domain language**: [GLOSSARY.md](GLOSSARY.md) before naming concepts; [docs/agents/domain.md](docs/agents/domain.md) for glossary and ADR consumption.
 - **Documentation**: [docs/agents/documentation.md](docs/agents/documentation.md) before writing a doc, docstring, or comment.
 - **Skills**: [docs/agents/skills.md](docs/agents/skills.md) before editing a skill under `.claude/skills/`.
+- **Tests**: [docs/agents/tests.md](docs/agents/tests.md) when adding or changing a script in a skill, or running the tests.
 - **Issues**: [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) when creating, fetching, labelling, or closing GitHub issues; [docs/agents/labels.md](docs/agents/labels.md) when choosing a label to apply, or reading what one already applied commits you to; [SCOPE.md](SCOPE.md) when judging whether an issue is in scope.
