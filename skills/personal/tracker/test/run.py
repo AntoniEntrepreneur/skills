@@ -302,6 +302,14 @@ r = Run(["start", "7"], dict(world(), edit_error="Post https://api.github.com/gr
 check("a TLS failure says to rerun outside the sandbox",
       r.code == 1 and "outside the sandbox" in r.err, r.log)
 
+# publish has its own fake gh, which keeps the issues it is given.
+check("the publish suite passes",
+      subprocess.run([sys.executable, str(Path(__file__).with_name("publish.py"))]).returncode == 0)
+
+# resolve has its own suite and fake gh
+
+check("resolve.py passes", subprocess.run(
+    [sys.executable, str(Path(__file__).with_name("resolve.py"))]).returncode == 0)
 
 print()
 if failures:
