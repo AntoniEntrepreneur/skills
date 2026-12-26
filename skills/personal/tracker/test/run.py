@@ -306,6 +306,11 @@ check("a TLS failure says to rerun outside the sandbox",
 check("the publish suite passes",
       subprocess.run([sys.executable, str(Path(__file__).with_name("publish.py"))]).returncode == 0)
 
+# resolve has its own suite and fake gh
+
+check("resolve.py passes", subprocess.run(
+    [sys.executable, str(Path(__file__).with_name("resolve.py"))]).returncode == 0)
+
 print()
 if failures:
     print(f"{len(failures)} failed")
