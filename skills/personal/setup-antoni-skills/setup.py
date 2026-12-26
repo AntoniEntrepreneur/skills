@@ -4,11 +4,15 @@
 Run from inside the target repo, as `python3 <skill>/setup.py <command>`:
 
   probe                    print the repo's facts as JSON; exits 2 when the remote isn't GitHub
-  render <dir>             render the six docs into <dir>, a staging folder outside the repo
+  render <dir>             render the six docs, and their pointer lines, into <dir>, a staging folder outside the repo
   install <dir> [--apply]  copy each staged doc that docs/agents/ lacks; never overwrites
   labels [--apply]         create missing labels and fix drifted colours or descriptions; never deletes
+  commit <file>... [--apply]
+                           commit the named setup files (docs/agents/ docs, AGENTS.md, CLAUDE.md) and nothing else
 
-`install` and `labels` print their plan and change nothing without --apply.
+`render` and `install` take `--skip <doc>`, repeatable, to leave out a doc the user declined.
+`install`, `labels` and `commit` print their plan and change nothing without --apply.
+Every command exits 3, writing nothing, while a merge is unresolved.
 """
 
 import json
@@ -82,6 +86,9 @@ LABELS = [
 ]
 SANDCASTLE_LABEL = ("sandcastle", "F9A825", "Admits the issue to Sandcastle with no group: it gets a PR of its own")
 
+# What `commit` may take: the docs, the file a folded one leaves behind, and the two files that hold pointers.
+COMMITTABLE = [f"docs/agents/{name}" for name in DOCS + ["triage-labels.md"]] + ["AGENTS.md", "CLAUDE.md"]
+
 GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$")
 
 
@@ -106,6 +113,20 @@ def repo_root():
     if out is None:
         fail("not inside a git repo")
     return Path(out.strip())
+
+
+def refuse_during_merge(root):
+    """Exit 3 while a merge is in progress or a file is still conflicted."""
+    unmerged = run(["git", "ls-files", "-u", "-z"], cwd=root) or ""
+    paths = sorted({entry.split("\t", 1)[1] for entry in unmerged.split("\0") if entry})
+    if not paths and run(["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"], cwd=root) is None:
+        return
+    conflicted = f" Conflicted: {', '.join(paths)}." if paths else ""
+    fail(
+        "unresolved merge, so nothing was written: setup's files would be mixed into it."
+        f"{conflicted} Finish or abort the merge, then rerun.",
+        code=3,
+    )
 
 
 def github_repo(root):
@@ -288,8 +309,46 @@ def render_documentation(langs):
     return text[: match.start()] + "".join(notes) + text[match.end() :].lstrip("\n")
 
 
-def render(root, staging):
-    """Render all six docs into the staging folder."""
+def doc_name(value):
+    """Return the doc `value` names, with or without `.md`, or exit listing the valid names."""
+    name = value if value.endswith(".md") else f"{value}.md"
+    if name not in DOCS:
+        fail(f"unknown doc {value!r}: valid names are {', '.join(d.removesuffix('.md') for d in DOCS)}")
+    return name
+
+
+def render_pointers(root, skip):
+    """Render the content file's pointer lines, one per topic, leaving out the skipped docs."""
+
+    def link(path):
+        return f"[{path}]({path})"
+
+    def doc(name, trigger):
+        return None if name in skip else f"{link(f'docs/agents/{name}')} {trigger}"
+
+    topics = [
+        ("Layout", [doc("project-map.md", "when locating packages or test roots")]),
+        ("Domain language", [
+            f"{link('GLOSSARY.md')} before naming concepts" if (root / "GLOSSARY.md").is_file() else None,
+            doc("domain.md", "for glossary and ADR consumption"),
+        ]),
+        ("Documentation", [doc("documentation.md", "before writing a doc, docstring, or comment")]),
+        ("Skills", [doc("skills.md", "before editing a skill under `.claude/skills/`")]),
+        ("Issues", [
+            doc("issue-tracker.md", "when creating, fetching, labelling, or closing GitHub issues"),
+            doc("labels.md", "when choosing a label to apply, or reading what one already applied commits you to"),
+        ]),
+    ]
+    lines = []
+    for topic, parts in topics:
+        parts = [p for p in parts if p]
+        if parts:
+            lines.append(f"- **{topic}**: {'; '.join(parts)}.\n")
+    return "".join(lines)
+
+
+def render(root, staging, skip):
+    """Render the docs that aren't skipped, and their pointer lines, into the staging folder."""
     staging = staging.resolve()
     if staging == root or root in staging.parents:
         fail(f"{staging} is inside the repo: stage the docs somewhere else, such as $TMPDIR")
@@ -304,17 +363,26 @@ def render(root, staging):
     }
     staging.mkdir(parents=True, exist_ok=True)
     for name, text in rendered.items():
+        if name in skip:
+            (staging / name).unlink(missing_ok=True)
+            print(f"{name}: skipped")
+            continue
         (staging / name).write_text(text, encoding="utf8")
         left = len(FILL.findall(text))
         print(f"{name}: {left} placeholder(s) to fill" if left else f"{name}: ready")
+    (staging / "pointers.md").write_text(render_pointers(root, skip), encoding="utf8")
+    print("pointers.md: ready")
 
 
-def install(root, staging, apply):
-    """Copy each staged doc that docs/agents/ lacks; refuse while a doc to copy holds a placeholder."""
+def install(root, staging, skip, apply):
+    """Copy each staged doc that docs/agents/ lacks and isn't skipped; refuse while a doc to copy holds a placeholder."""
     target = root / "docs" / "agents"
     plan, unfilled = [], []
     for name in DOCS:
         source = staging / name
+        if name in skip:
+            plan.append((name, "skip", None))
+            continue
         if (target / name).exists():
             plan.append((name, "keep", None))
             continue
@@ -327,8 +395,9 @@ def install(root, staging, apply):
         plan.append((name, "create", source))
     if unfilled:
         fail("placeholders left in staged docs:\n" + "\n".join(unfilled))
+    notes = {"keep": "exists, converge it by hand", "create": "new", "skip": "declined"}
     for name, action, _ in plan:
-        note = "exists, converge it by hand" if action == "keep" else "new"
+        note = notes[action]
         print(f"{action:6} docs/agents/{name} ({note})")
     if not apply:
         print("dry run: rerun with --apply to write")
@@ -380,6 +449,26 @@ def labels(root, apply):
             fail(f"{' '.join(command[:4])} failed: {result.stderr.strip()}")
 
 
+def commit(root, files, apply):
+    """Commit the named setup files that changed, leaving everything else as the user had it."""
+    foreign = [f for f in files if f not in COMMITTABLE]
+    if foreign:
+        fail(f"not setup files: {', '.join(foreign)}. `commit` takes only {', '.join(COMMITTABLE)}")
+    changed = [f for f in files if run(["git", "status", "--porcelain", "--", f], cwd=root)]
+    for name in files:
+        print(f"{'commit' if name in changed else 'same':6} {name}")
+    if not changed:
+        print("nothing to commit")
+        return
+    if not apply:
+        print("dry run: rerun with --apply to commit")
+        return
+    for command in (["git", "add", "-A", "--", *changed], ["git", "commit", "-q", "-m", "docs: set up agent docs", "--", *changed]):
+        result = subprocess.run(command, cwd=root, capture_output=True, text=True)
+        if result.returncode != 0:
+            fail(f"git {command[1]} failed: {(result.stderr or result.stdout).strip()}")
+
+
 def main(argv):
     """Dispatch the subcommand."""
     if not argv or argv[0] in ("-h", "--help"):
@@ -388,15 +477,25 @@ def main(argv):
     command, rest = argv[0], argv[1:]
     apply = "--apply" in rest
     rest = [a for a in rest if a != "--apply"]
+    skip = set()
+    while command in ("render", "install") and "--skip" in rest:
+        at = rest.index("--skip")
+        if at + 1 == len(rest):
+            fail("--skip needs a doc name")
+        skip.add(doc_name(rest[at + 1]))
+        del rest[at : at + 2]
     root = repo_root()
+    refuse_during_merge(root)
     if command == "probe" and not rest:
         print(json.dumps(probe(root), indent=2))
     elif command == "render" and len(rest) == 1:
-        render(root, Path(rest[0]))
+        render(root, Path(rest[0]), skip)
     elif command == "install" and len(rest) == 1:
-        install(root, Path(rest[0]), apply)
+        install(root, Path(rest[0]), skip, apply)
     elif command == "labels" and not rest:
         labels(root, apply)
+    elif command == "commit" and rest:
+        commit(root, rest, apply)
     else:
         fail(f"usage: see `python3 {sys.argv[0]} --help`")
 
