@@ -1,6 +1,6 @@
 ---
 name: tracker
-description: GitHub issue operations on the user's own repo. Use when reading an issue with its comments or its tree of sub-issues, when claiming a ticket or a wayfinder map's next ticket before working on it, or when publishing a set of issues at once with their parent, labels and blocking edges.
+description: GitHub issue operations on the user's own repo. Use when reading an issue with its comments or its tree of sub-issues, when claiming a ticket or a wayfinder map's next ticket before working on it, when publishing a set of issues at once with their parent, labels and blocking edges, or when resolving a decision ticket or editing a map (correcting a line, clearing fog, ruling work out of scope).
 ---
 
 [tracker.py](./tracker.py) does the issue operations. Run it from the project's root as `python3 <this skill's folder>/tracker.py <command>`. An issue is its number or its URL. It prints JSON.
@@ -48,10 +48,25 @@ The repo it works on is the one `origin` names, so in a fork every call goes to 
 
 `--apply` records progress in `<manifest.json>.progress.json`. If a run stops partway, rerun the same command with the manifest unchanged: it resumes without creating anything twice. At the end it compares parent, labels and blocking edges with the manifest, and exits 1 with the differences under `mismatches`: pass them to the user. To publish the same manifest again as new issues, delete the progress file.
 
+## Resolve
+
+`resolve <ticket> --answer-file <file> --gist "<one line>"` posts the answer as a comment, closes the ticket, adds `- [title](url): gist` under the map's Decisions so far and prints the new frontier. `--answer-file -` reads stdin. The map is the ticket's parent; `--map <n>` names it when the ticket is not a sub-issue.
+
+The same call changes the map, and `resolve <map>` with only these does so without a ticket. Never save the whole map body yourself: parallel sessions overwrite each other that way.
+
+- `--correct "<old>" "<new>"` replaces text that appears exactly once on the map.
+- `--clear-fog "<text>"` removes the whole Not yet specified item or paragraph holding the text, and prints it under `cleared_fog`.
+- `--rule-out "<line>"` adds a line under Out of scope. To move fog there, pair it with `--clear-fog`.
+- `--out-of-scope` puts the ticket's line under Out of scope (`--gist` says why) and takes it off Decisions so far. The answer is optional here.
+
+`--correct`, `--clear-fog` and `--rule-out` repeat.
+
+Exit 0 means the map was read back and holds every change. Exit 1 says what failed or is still missing: rerun the same command, which posts no second answer and adds no second line. A refusal that says nothing was written needs the command fixed first.
+
 ## Sandbox
 
 Run it inside the sandbox: reads and writes to GitHub work there. If a command fails on TLS or the network, rerun that one command outside the sandbox.
 
-Every other issue operation (creating a single issue, comment, label, close) follows the project's tracker doc.
+Every other issue operation (creating a single issue, label, other comments and closes) follows the project's tracker doc.
 
-After changing `tracker.py`, run `python3 test/run.py` from this folder.
+After changing `tracker.py`, run `python3 test/run.py` from this folder. It runs `test/publish.py` and `test/resolve.py` too.
