@@ -2,3 +2,4 @@ node_modules
 .claude
 .agents/skills/
 skills-lock.json
+__pycache__/
