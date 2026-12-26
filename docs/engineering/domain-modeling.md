@@ -34,7 +34,7 @@ The glossary and the ADR have different bars. Most of the trouble with this skil
 
 | | `GLOSSARY.md` | `docs/adr/NNNN-slug.md` |
 | --- | --- | --- |
-| Holds | Terms. What a thing **is**, in one or two sentences, with rejected synonyms under `_Avoid_` | One decision, in one to three sentences: context, choice, reason |
+| Holds | Terms. What a thing **is**, in one or two sentences, with competing words, where there are any, under `_Avoid_` | One decision, in one to three sentences: context, choice, reason |
 | Bar to write | A vague term became canonical | **All three**: hard to reverse, surprising without context, the result of a real trade-off |
 | Written | Inline, the moment the term is settled | Offered, not assumed |
 | Never holds | Implementation details, a [spec](https://www.aihero.dev/ai-coding-dictionary/spec), a scratch pad, general programming concepts | A diary of every choice made this session |
@@ -42,6 +42,10 @@ The glossary and the ADR have different bars. Most of the trouble with this skil
 Miss any one of the ADR's three tests and there is no ADR. An easily-reversed decision will just get reversed; an unsurprising one is nobody's question; one with no real alternative records that you did the obvious thing.
 
 The `GLOSSARY.md` rule matters most, because it is the one that breaks in practice. **It is a glossary and nothing else.** Left unchecked, models treat "write to `GLOSSARY.md`" as permission to persist every answer you give, and the file turns into a running spec. This is the most-reported problem with the skill, across several models.
+
+## The checker
+
+The skill ships a script for the mechanical part. It picks the next ADR number across your local branches, remote branches (as of the last fetch) and worktrees, so two parallel branches don't both take `0005`. After an edit it reports duplicate ADR numbers, broken ADR links, duplicate glossary terms and bold terms with no entry, each with file and line, and warns on a definition over two sentences. A repo with no ADRs or no glossary passes. It needs Python 3 and nothing else.
 
 ## Cross-referencing, and where it stops
 
@@ -80,7 +84,7 @@ No, and there is no plan for a skill that does. A domain language you do not und
 - It stops you mid-sentence to ask which of two things you meant, instead of picking one and moving on.
 - `GLOSSARY.md` changes **during** the conversation, not in a burst at the end.
 - It refuses to write an ADR for something you could undo tomorrow, and says which of the three tests failed.
-- New entries define what a thing *is* in one or two sentences and name the words you are giving up under `_Avoid_`.
+- New entries define what a thing *is* in one or two sentences, and carry `_Avoid_` only when a competing word is really in use.
 - It quotes your code back at you when your code and your sentence disagree.
 - `GLOSSARY.md` gets shorter as often as it gets longer.
 

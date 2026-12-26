@@ -61,6 +61,8 @@ When the user states how something works, check whether the code agrees. If you 
 
 When a term is resolved, update `GLOSSARY.md` right there. Don't batch these up: capture them as they happen. Use the format in [GLOSSARY-FORMAT.md](./GLOSSARY-FORMAT.md).
 
+List a word under `_Avoid_` only when the user, the code or the docs actually use it for the same thing.
+
 `GLOSSARY.md` should be totally devoid of implementation details. Do not treat `GLOSSARY.md` as a spec, a scratch pad, or a repository for implementation decisions. It is a glossary and nothing else.
 
 ### Offer ADRs sparingly
@@ -71,4 +73,14 @@ Only offer to create an ADR when all three are true:
 2. **Surprising without context**: a future reader will wonder "why did they do it this way?"
 3. **The result of a real trade-off**: there were genuine alternatives and you picked one for specific reasons
 
-If any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](./ADR-FORMAT.md).
+If any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](./ADR-FORMAT.md), and take its number from `check.py --next-adr` as that file shows.
+
+### Check what you wrote
+
+After you edit a glossary or add, replace or delete an ADR, run the checker from the project's root:
+
+```
+python3 <this skill's folder>/check.py
+```
+
+It reports duplicate ADR numbers, broken ADR links, duplicate terms and bold terms with no entry as `file:line`. Fix every `error` your change caused and tell the user about any that were already there. A `warning` marks a long definition: tighten it if you wrote it.
