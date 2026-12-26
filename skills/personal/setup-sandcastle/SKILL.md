@@ -91,11 +91,15 @@ Run `record <dir>`, then with `--apply`. It writes `.sandcastle/pack.json` and r
 
 ## 8. Things only the user can do
 
-Run `chores`. Ask the user for each item it reports missing, on an update too.
+Run `chores`, then `chores --apply`, which creates the `sandcastle` label (it admits an issue) when the repo lacks it.
 
-- `.sandcastle/.env` (gitignored by the pack's `.sandcastle/.gitignore`) needs `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) and `GH_TOKEN`. `chores` names the missing keys and never prints a value. The user pastes them in; never read the file yourself.
-- To run a role on `agy`, run `agy` once on the host and sign in. To run one on Codex, run `codex login` on the host.
-- The `sandcastle` label admits an issue. `chores --apply` creates it when the repo lacks it.
+When a token is missing, on an update too, `chores` prints a command that runs [wizard.sh](./wizard.sh). Hand that command to the user exactly as printed, to run in their own terminal, and wait until they have. Never run it yourself, take a token in the chat or read `.sandcastle/.env`: no token passes through an agent.
+
+The wizard saves `CLAUDE_CODE_OAUTH_TOKEN` and `GH_TOKEN` to `.sandcastle/.env`, offers the `agy` and `codex login` sign-ins (each optional) and checks that Docker is running. It skips what is already done, so the same command is the way back after a stop, or to sign in to `agy` or Codex later.
+
+Its checks are partial, so pass that on: the Claude token is saved unchecked, and only the GitHub token's read access is tested.
+
+**Done when** `chores` reports no missing key and the label exists.
 
 ## 9. Verify
 
@@ -105,4 +109,4 @@ Run `chores`. Ask the user for each item it reports missing, on an update too.
 
 **Done when** the checks pass, or each skipped one is named in the PR, and the PR is open.
 
-After changing `setup.py` or `git_guard.py`, run `python3 test/run.py` from this folder.
+After changing `setup.py`, `git_guard.py` or `wizard.sh`, run `python3 test/run.py` from this folder. The part of `wizard.sh` above its `STAGES` marker is the `wizard` skill's library: when a test says it differs, copy the library over again and leave the stages.

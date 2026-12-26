@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
-"""Run setup.py against throwaway git repos, a local pack repo and fake `gh`, `npm`, `npx`, `node` and `codex`.
+"""Run setup.py and wizard.sh against throwaway git repos, a local pack repo and fake tools.
 
-Exits non-zero on a failure. Run it after changing setup.py or git_guard.py.
+Exits non-zero on a failure. Run it after changing setup.py, git_guard.py or wizard.sh.
 """
 
 import hashlib
 import json
 import os
+import pty
+import re
+import select
 import shlex
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SETUP = HERE.parent / "setup.py"
 GUARD = HERE.parent / "git_guard.py"
+WIZARD = HERE.parent / "wizard.sh"
 
 # Every fake logs its argv to FAKE_LOG. `gh` serves FAKE_TAGS and FAKE_LABELS, `codex` prints FAKE_CODEX,
 # and a tool named in FAKE_FAIL exits 1.
@@ -483,6 +488,381 @@ def test_chores():
         f = Fixture(tmp)
         out = f.setup("chores", "--apply", FAKE_LABELS=json.dumps([{"name": "sandcastle"}]))
         check("chores label exists: ok", "ok      label sandcastle" in out.stdout and not any(c[:2] == ["label", "create"] for c in f.calls("gh")), out.stdout)
+
+
+def test_chores_wizard_command():
+    """A missing token makes chores print the wizard command; with both saved it prints none."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp, files={".sandcastle/.env": "CLAUDE_CODE_OAUTH_TOKEN=x\n"})
+        out = f.setup("chores").stdout
+        command = f"cd {shlex.quote(str(f.root.resolve()))} && bash {shlex.quote(str(WIZARD.resolve()))}"
+        check("chores wizard: exact command", command in [line.strip() for line in out.splitlines()], out)
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp, files={".sandcastle/.env": "CLAUDE_CODE_OAUTH_TOKEN='x'\nGH_TOKEN=\"y\"\n"})
+        out = f.setup("chores").stdout
+        check("chores wizard: none when saved", "wizard.sh" not in out and "missing" not in out, out)
+
+
+def test_chores_reads_env_like_sandcastle():
+    """A key Sandcastle's parser would not read, or reads as empty, counts as missing."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp, files={".sandcastle/.env": "export CLAUDE_CODE_OAUTH_TOKEN=x\nGH_TOKEN=\"\"\n"})
+        out = f.setup("chores").stdout
+        check("chores parser: export line", "missing .sandcastle/.env: CLAUDE_CODE_OAUTH_TOKEN" in out, out)
+        check("chores parser: empty quotes", "missing .sandcastle/.env: GH_TOKEN" in out, out)
+
+
+# Made-up values in the tokens' shapes. None of them signs in to anything.
+CLAUDE_TOKEN = "sk-ant-oat01-FAKE_claude-token_000"
+GH_TOKEN = "github_pat_FAKE_github_token_000"
+BAD_GH_TOKEN = "github_pat_FAKE_refused_token_111"
+TOKENS = (CLAUDE_TOKEN, GH_TOKEN, BAD_GH_TOKEN)
+
+# The wizard's fake tools. `gh` refuses the reads named in FAKE_GH_DENY (repo, commits, issues, pulls) and
+# every read made with BAD_GH_TOKEN, and logs the token it was handed apart from the calls. `agy` and
+# `codex login` leave the sign-in files the real ones leave, unless FAKE_NO_SIGN_IN is set. FAKE_DOCKER is
+# "down", or "starting" for a daemon that answers from the second call on.
+WIZARD_FAKE = textwrap.dedent(
+    """\
+    import json, os, sys, tempfile
+    from pathlib import Path
+    tool = os.path.basename(sys.argv[0])
+    args = sys.argv[1:]
+    log = Path(os.environ["FAKE_LOG"])
+    with log.open("a") as out:
+        out.write(json.dumps([tool, *args]) + "\\n")
+    home = Path(os.environ["HOME"])
+    signs_in = not os.environ.get("FAKE_NO_SIGN_IN")
+    def leave(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}")
+    if tool == "gh":
+        token = os.environ.get("GH_TOKEN", "")
+        with log.with_name("gh-tokens.log").open("a") as out:
+            out.write(token + "\\n")
+        parts = args[1].split("?")[0].split("/")
+        what = parts[3] if len(parts) > 3 else "repo"
+        if what in os.environ.get("FAKE_GH_DENY", "").split(",") or token.endswith("111"):
+            print(f"gh: Resource not accessible by personal access token {token} (HTTP 403)", file=sys.stderr)
+            sys.exit(1)
+        if what == "commits" and os.environ.get("FAKE_GH_EMPTY"):
+            print("gh: Git Repository is empty. (HTTP 409)", file=sys.stderr)
+            sys.exit(1)
+        if what == "repo":
+            print(os.environ.get("FAKE_PRIVATE", "true"))
+    if tool == "agy" and signs_in:
+        leave(home / ".gemini/oauth_creds.json")
+        leave(home / ".gemini/antigravity-cli/antigravity-oauth-token")
+    if tool == "codex" and signs_in:
+        leave(Path(os.environ.get("CODEX_HOME") or home / ".codex") / "auth.json")
+    # macOS's mktemp ignores TMPDIR for a folder an agent's sandbox refuses to write.
+    if tool == "mktemp":
+        handle, path = tempfile.mkstemp(dir=log.parent)
+        print(path)
+    if tool == "security":
+        sys.exit(0 if os.environ.get("FAKE_KEYCHAIN") else 44)
+    if tool == "docker":
+        state = os.environ.get("FAKE_DOCKER", "")
+        seen = log.read_text().count('["docker"')
+        sys.exit(1 if state == "down" or (state == "starting" and seen < 2) else 0)
+    """
+)
+
+
+def sandcastle_env(text):
+    """Parse a .env file as @ai-hero/sandcastle 0.12.0 does (`parseEnvFile` in its dist/index.js)."""
+    found = {}
+    for line in text.split("\n"):
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        quote = value[0] if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"" else None
+        if quote:
+            value = value[1:-1]
+        if quote == '"':
+            value = re.sub(r"\\([nrt\\])", lambda m: {"n": "\n", "r": "\r", "t": "\t", "\\": "\\"}[m[1]], value)
+        found[key.strip()] = value
+    return found
+
+
+class Wizard:
+    """A throwaway project with an origin remote, a home folder of its own and the wizard's fake tools on PATH."""
+
+    def __init__(self, tmp, env_file=None, origin="https://github.com/acme/widgets.git", ignore=".env\n", without=()):
+        """Create the project, leaving out the fake tools named in `without`."""
+        self.tmp = Path(tmp)
+        self.root = self.tmp / "repo"
+        self.home = self.tmp / "home"
+        self.bin = self.tmp / "bin"
+        for folder in (self.root / ".sandcastle", self.home, self.bin):
+            folder.mkdir(parents=True)
+        (self.root / ".sandcastle/.gitignore").write_text(ignore)
+        if env_file is not None:
+            (self.root / ".sandcastle/.env").write_text(env_file)
+            (self.root / ".sandcastle/.env").chmod(0o644)
+        git(self.root, "init", "-q")
+        if origin:
+            git(self.root, "remote", "add", "origin", origin)
+        for tool in ("gh", "claude", "agy", "codex", "docker", "security", "open", "xdg-open", "mktemp"):
+            if tool not in without:
+                (self.bin / tool).write_text(f"#!{sys.executable}\n{WIZARD_FAKE}")
+                (self.bin / tool).chmod(0o755)
+        self.log = self.tmp / "calls.log"
+        self.log.touch()
+
+    def env(self, **extra):
+        """Return an environment that reaches no real tool, sign-in or token."""
+        return {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.home), "FAKE_LOG": str(self.log), **extra}
+
+    def run(self, *lines, **env):
+        """Run the wizard with `lines` typed at its prompts, then end of input; return the completed process."""
+        out = subprocess.run(["/bin/bash", str(WIZARD)], cwd=self.root, env=self.env(**env), input="".join(f"{line}\n" for line in lines), capture_output=True, text=True, timeout=60)
+        out.all = out.stdout + out.stderr
+        return out
+
+    def calls(self, tool):
+        """Return the argv of every call a fake tool received."""
+        return [c[1:] for c in map(json.loads, self.log.read_text().splitlines()) if c[0] == tool]
+
+    def saved(self):
+        """Return the tokens file as Sandcastle reads it."""
+        path = self.root / ".sandcastle/.env"
+        return sandcastle_env(path.read_text()) if path.is_file() else {}
+
+    def mode(self):
+        """Return the tokens file's permission bits."""
+        return (self.root / ".sandcastle/.env").stat().st_mode & 0o777
+
+
+def silent(out, f):
+    """Say whether no token shows in the wizard's output or in any fake tool's arguments."""
+    return not any(token in out.all + f.log.read_text() for token in TOKENS)
+
+
+def test_wizard_full_run():
+    """One run saves both tokens, private and readable by Sandcastle, with agy and Codex declined."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp)
+        out = f.run("", CLAUDE_TOKEN, GH_TOKEN, "n", "n")
+        check("wizard full: exit 0", out.returncode == 0, out.all)
+        check("wizard full: saved", f.saved() == {"CLAUDE_CODE_OAUTH_TOKEN": CLAUDE_TOKEN, "GH_TOKEN": GH_TOKEN}, f.saved())
+        check("wizard full: owner only", f.mode() == 0o600, oct(f.mode()))
+        check("wizard full: no token echoed", silent(out, f), out.all)
+        check("wizard full: ran the token command", f.calls("claude") == [["setup-token"]], f.calls("claude"))
+        check("wizard full: says Claude unchecked", "Saved unchecked" in out.all, out.all)
+        check("wizard full: says write unchecked", "Write access can't be checked" in out.all, out.all)
+        url = "https://github.com/settings/personal-access-tokens/new?name=sandcastle-widgets&description=Sandcastle+loop+for+acme%2Fwidgets&target_name=acme&expires_in=none&contents=write&issues=write&pull_requests=write"
+        check("wizard full: prefilled page", (f.calls("open") or f.calls("xdg-open")) == [[url]], (f.calls("open"), f.calls("xdg-open")))
+        check("wizard full: one repo, no expiry", "pick acme/widgets" in out.all and "No expiration" in out.all and "longest" in out.all, out.all)
+        endpoints = [c[1] for c in f.calls("gh")]
+        check("wizard full: read checks", endpoints == ["repos/acme/widgets", "repos/acme/widgets/commits?per_page=1", "repos/acme/widgets/issues?per_page=1", "repos/acme/widgets/pulls?per_page=1"], endpoints)
+        check("wizard full: checked with the pasted token", set((f.tmp / "gh-tokens.log").read_text().split()) == {GH_TOKEN})
+        check("wizard full: declined sign-ins not run", f.calls("agy") == [] and f.calls("codex") == [])
+
+
+def test_wizard_keeps_other_entries():
+    """Entries that aren't the wizard's survive, and a loose tokens file is closed to others."""
+    before = "# mine\nOTHER='a b'\nQUOTED=\"x\\ny\"\nGH_TOKEN=\nLAST=no-newline"
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp, env_file=before)
+        out = f.run("", CLAUDE_TOKEN, GH_TOKEN, "n", "n")
+        check("wizard keeps: exit 0", out.returncode == 0, out.all)
+        text = (f.root / ".sandcastle/.env").read_text()
+        check("wizard keeps: lines", all(line in text.split("\n") for line in ("# mine", "OTHER='a b'", 'QUOTED="x\\ny"', "LAST=no-newline")), text)
+        check("wizard keeps: token set", f.saved().get("GH_TOKEN") == GH_TOKEN and text.count("GH_TOKEN=") == 1, text)
+        check("wizard keeps: mode tightened", f.mode() == 0o600, oct(f.mode()))
+
+
+def test_wizard_refuses_a_bad_paste():
+    """A paste with quotes or a space, which the two file readers would take differently, is asked for again."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp)
+        out = f.run("", f"'{CLAUDE_TOKEN}'", f"{CLAUDE_TOKEN} x", CLAUDE_TOKEN, f'"{GH_TOKEN}"', GH_TOKEN, "n", "n")
+        check("wizard bad paste: exit 0", out.returncode == 0, out.all)
+        check("wizard bad paste: clean values", f.saved() == {"CLAUDE_CODE_OAUTH_TOKEN": CLAUDE_TOKEN, "GH_TOKEN": GH_TOKEN}, f.saved())
+        check("wizard bad paste: not echoed", silent(out, f), out.all)
+
+
+def test_wizard_failed_read_check():
+    """A token that can't read is not saved and the failed access is named; the rerun asks for it alone."""
+    for deny, name in (("repo", "acme/widgets"), ("commits", "Contents"), ("issues", "Issues"), ("pulls", "Pull requests")):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Wizard(tmp)
+            out = f.run("", CLAUDE_TOKEN, GH_TOKEN, "", "n", "n", FAKE_GH_DENY=deny)
+            check(f"wizard {deny} denied: exit 1", out.returncode == 1, out.all)
+            check(f"wizard {deny} denied: not saved", f.saved() == {"CLAUDE_CODE_OAUTH_TOKEN": CLAUDE_TOKEN}, f.saved())
+            failed = [line for line in out.all.split("\n") if "read failed" in line]
+            check(f"wizard {deny} denied: names it", len(failed) == 1 and name in failed[0], out.all)
+            check(f"wizard {deny} denied: scrubbed", silent(out, f), out.all)
+            check(f"wizard {deny} denied: not called complete", "Setup complete" not in out.all and "GH_TOKEN" in out.all.split("Not finished")[-1], out.all)
+            f.log.write_text("")
+            again = f.run("", GH_TOKEN, "n", "n")
+            check(f"wizard {deny} rerun: exit 0", again.returncode == 0, again.all)
+            check(f"wizard {deny} rerun: Claude skipped", "already done:" in again.all and f.calls("claude") == [], again.all)
+            check(f"wizard {deny} rerun: saved", f.saved().get("GH_TOKEN") == GH_TOKEN, f.saved())
+
+
+def test_wizard_second_paste():
+    """A refused token can be replaced in the same run."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp)
+        out = f.run("", CLAUDE_TOKEN, BAD_GH_TOKEN, GH_TOKEN, "n", "n")
+        check("wizard second paste: saved", out.returncode == 0 and f.saved().get("GH_TOKEN") == GH_TOKEN, out.all)
+        check("wizard second paste: not echoed", silent(out, f), out.all)
+
+
+def test_wizard_public_and_empty_repo():
+    """A public repo's reads prove little, which is said; an empty repo's missing commits are no failure."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Wizard(tmp).run("", CLAUDE_TOKEN, GH_TOKEN, "n", "n", FAKE_PRIVATE="false")
+        check("wizard public: warns", out.returncode == 0 and "is public" in out.all, out.all)
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp)
+        out = f.run("", CLAUDE_TOKEN, GH_TOKEN, "n", "n", FAKE_GH_EMPTY="1")
+        check("wizard empty repo: saved", out.returncode == 0 and f.saved().get("GH_TOKEN") == GH_TOKEN and "is public" not in out.all, out.all)
+
+
+def test_wizard_repo_name():
+    """The repo comes from origin in its SSH form too, and is asked for when origin doesn't name one."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp, origin="git@github.com:acme/widgets.git")
+        f.run("", CLAUDE_TOKEN, GH_TOKEN, "n", "n")
+        check("wizard ssh origin", f.calls("gh")[0][1] == "repos/acme/widgets", f.calls("gh"))
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp, origin=None)
+        out = f.run("", CLAUDE_TOKEN, "nonsense", "other/thing", GH_TOKEN, "n", "n")
+        check("wizard no origin: asked", out.returncode == 0 and f.calls("gh")[0][1] == "repos/other/thing", out.all)
+
+
+def test_wizard_stopped_midway():
+    """Input that ends at the GitHub prompt leaves the Claude token saved, and the rerun resumes there."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp)
+        out = f.run("", CLAUDE_TOKEN)
+        check("wizard stopped: kept", out.returncode != 0 and f.saved() == {"CLAUDE_CODE_OAUTH_TOKEN": CLAUDE_TOKEN}, out.all)
+        again = f.run("", GH_TOKEN, "n", "n")
+        check("wizard stopped: resumed", again.returncode == 0 and len(f.saved()) == 2, again.all)
+
+
+def test_wizard_sign_ins():
+    """Accepted sign-ins run `agy` and `codex login`; a rerun skips every stage and asks nothing."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp)
+        out = f.run("", CLAUDE_TOKEN, GH_TOKEN, "y", "y")
+        check("wizard sign-ins: exit 0", out.returncode == 0, out.all)
+        check("wizard sign-ins: ran", f.calls("agy") == [[]] and f.calls("codex") == [["login"]], (f.calls("agy"), f.calls("codex")))
+        f.log.write_text("")
+        again = f.run("")
+        check("wizard sign-ins rerun: exit 0", again.returncode == 0, again.all)
+        check("wizard sign-ins rerun: all skipped", again.all.count("already done:") == 5, again.all)
+        check("wizard sign-ins rerun: nothing run", f.calls("claude") + f.calls("agy") + f.calls("codex") + f.calls("gh") == [])
+
+
+def test_wizard_agy_keychain():
+    """On macOS agy's token sits in the Keychain: that and the credentials file count as signed in."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp)
+        write_tree(f.home, {".gemini/oauth_creds.json": "{}"})
+        out = f.run("", CLAUDE_TOKEN, GH_TOKEN, "n", FAKE_KEYCHAIN="1")
+        check("wizard keychain: skipped", out.returncode == 0 and "agy is signed in" in out.all, out.all)
+        check("wizard keychain: never reads the secret", not any("-w" in call for call in f.calls("security")), f.calls("security"))
+
+
+def test_wizard_sign_in_fails():
+    """A chosen sign-in that leaves nothing, or whose tool is missing, is listed and doesn't fail the run."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp, without=("agy",))
+        out = f.run("", CLAUDE_TOKEN, GH_TOKEN, "y", "y", FAKE_NO_SIGN_IN="1")
+        check("wizard sign-in fails: exit 0", out.returncode == 0, out.all)
+        left = out.all.split("still to do by hand:")[-1]
+        check("wizard sign-in fails: listed", "agy" in left and "codex login" in left, out.all)
+
+
+def test_wizard_docker():
+    """A stopped Docker is waited for; giving up ends the run as not finished, with the tokens kept."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp)
+        out = f.run("", CLAUDE_TOKEN, GH_TOKEN, "n", "n", "y", FAKE_DOCKER="starting")
+        check("wizard docker starting: exit 0", out.returncode == 0, out.all)
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp)
+        out = f.run("", CLAUDE_TOKEN, GH_TOKEN, "n", "n", "n", FAKE_DOCKER="down")
+        check("wizard docker down: exit 1", out.returncode == 1 and "Docker" in out.all.split("Not finished")[-1], out.all)
+        check("wizard docker down: tokens kept", len(f.saved()) == 2, f.saved())
+
+
+def test_wizard_needs_an_ignored_env_file():
+    """A tokens file git would commit is refused before any prompt."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp, ignore="")
+        out = f.run("", CLAUDE_TOKEN, GH_TOKEN, "n", "n")
+        check("wizard unignored: refused", out.returncode != 0 and ".gitignore" in out.all and f.saved() == {}, out.all)
+
+
+def run_in_terminal(f, terminal, answers):
+    """Run the wizard on a real terminal, typing each answer when its prompt shows; return the screen and exit code."""
+    main, side = terminal
+    process = subprocess.Popen(["/bin/bash", str(WIZARD)], cwd=f.root, env=f.env(TERM="dumb"), stdin=side, stdout=side, stderr=side, start_new_session=True)
+    os.close(side)
+    screen, at, deadline = b"", 0, time.monotonic() + 60
+    answers = list(answers)
+    while time.monotonic() < deadline:
+        if not select.select([main], [], [], 0.05)[0]:
+            if process.poll() is not None:
+                break
+            continue
+        try:
+            chunk = os.read(main, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        screen += chunk
+        if answers and answers[0][0].encode() in screen[at:]:
+            prompt, typed = answers.pop(0)
+            at = len(screen)
+            time.sleep(0.3)  # the prompt prints just before `read` turns echo off
+            os.write(main, typed.encode())
+    if process.poll() is None:
+        process.kill()
+    process.wait()
+    os.close(main)
+    return screen.decode(errors="replace"), process.returncode
+
+
+def test_wizard_in_a_terminal():
+    """Typed at a terminal, no token shows on screen, and a token pasted over two lines is not saved cut short."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Wizard(tmp)
+        try:
+            terminal = pty.openpty()
+        except OSError as error:
+            # An agent's sandbox on macOS hands out no terminal; CI and a plain shell do.
+            print(f"skip wizard terminal: no pseudo-terminal here ({error})")
+            return
+        screen, code = run_in_terminal(f, terminal, [
+            ("Ready to start?", "\n"),
+            ("Paste the Claude token", f"{CLAUDE_TOKEN[:12]}\n{CLAUDE_TOKEN[12:]}\n"),
+            ("Paste the Claude token", f"{CLAUDE_TOKEN}\n"),
+            ("Paste the GitHub token", f"{GH_TOKEN}\n"),
+            ("agy", "n\n"),
+            ("Codex", "n\n"),
+        ])
+        check("wizard terminal: exit 0", code == 0, screen)
+        check("wizard terminal: whole token saved", f.saved().get("CLAUDE_CODE_OAUTH_TOKEN") == CLAUDE_TOKEN, f.saved())
+        check("wizard terminal: no token on screen", not any(part in screen for part in (GH_TOKEN, CLAUDE_TOKEN[:12], CLAUDE_TOKEN[12:])), screen)
+
+
+def test_wizard_library_is_unchanged():
+    """The bundled wizard library matches the `wizard` skill's, and the wizard passes that skill's check."""
+    original = HERE.parents[2] / "engineering/wizard/wizard.py"
+    if not original.parents[1].is_dir():
+        print("skip wizard library: installed without the pack's other skills")
+        return
+    out = subprocess.run([sys.executable, str(original), "check", str(WIZARD)], capture_output=True, text=True)
+    check("wizard library: check passes", out.returncode == 0, out.stdout + out.stderr)
 
 
 def test_git_guard():
