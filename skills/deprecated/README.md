@@ -1,3 +1,5 @@
 # Deprecated
 
-Skills I no longer use. This bucket is currently empty: a retired skill is deleted, and the changeset that removes it names whatever replaced it.
+Skills I no longer use.
+
+- **[implement-iso](./implement-iso/SKILL.md)**: Implement in an isolated worktree, then push and open a PR. Replaced by [implement](../engineering/implement/SKILL.md).
