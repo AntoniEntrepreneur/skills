@@ -42,11 +42,20 @@ Give each ticket its **blocking edges**: the other tickets that must complete be
 
 ### 4. Quiz the user
 
+On GitHub, check whether Sandcastle is installed: it is when the repo root has a `.sandcastle/` directory. If it is, the tickets go to Sandcastle by default, under a group label you propose:
+
+- `sandcastle:<parent spec issue number>` when the work has a spec issue, `sandcastle:<short-slug>` when it has none. Sandcastle runs one group per PR, so tickets sharing a group share one PR. Never put tickets from two different specs in one group.
+- bare `sandcastle` for a ticket that should get its own PR.
+- no Sandcastle label on a human ticket.
+
+Without that directory, leave Sandcastle out of the breakdown and the questions.
+
 Present the proposed breakdown as a numbered list. For each ticket, show:
 
 - **Title**: short descriptive name
 - **Blocked by**: which other tickets (if any) must complete first
 - **What it delivers**: the end-to-end behaviour this ticket makes work
+- **Labels**: what will be applied, including the Sandcastle label where Sandcastle is installed
 
 Ask the user:
 
@@ -54,16 +63,19 @@ Ask the user:
 - Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
 - Should any tickets be merged or split further?
 - Any decision a criterion would otherwise wait on: settle it now, or confirm the human ticket that carries it
-- (GitHub only) Should these tickets be handed to Sandcastle? If so, confirm the group label — propose `sandcastle:<parent spec issue>` when the work came from a spec issue, and say which label you would apply so the user can correct it. Sandcastle runs one group per PR, so all these tickets sharing one group means one PR for the whole breakdown.
+- (Sandcastle installed) Keep the proposed group label, change it, or decline Sandcastle?
 
-Iterate until the user approves the breakdown **and** the Sandcastle answer.
+Iterate until the user approves the breakdown, labels included.
 
 ### 5. Publish the tickets to the configured tracker
 
-Publish the approved tickets. **How** depends on the tracker `/setup-antoni-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
+Publish the approved tickets. **How** depends on the tracker `/setup-antoni-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes.
+
+On a real issue tracker, each ticket gets the `ready-for-agent` triage label unless instructed otherwise (`ready-for-human` for a human ticket), plus the Sandcastle label approved in step 4. If the source was an existing issue, each ticket is its sub-issue.
 
 - **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below: one ticket per file, never a single combined file.
-- **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues. If the source was an existing issue, make each ticket its sub-issue (tracker doc's operation). Apply the `ready-for-agent` triage label unless instructed otherwise; the tickets are agent-grabbable by construction. If the user confirmed Sandcastle in step 4, also apply the Sandcastle admission label they approved: `sandcastle:<id>` for a group, using the parent spec issue's number as the `<id>` whenever the work has one, or bare `sandcastle` for a ticket that should get its own PR. See docs/agents/labels.md for what each label means to a run. Never put tickets from two different specs in one group — they would share a PR and a review.
+- **GitHub** → call the Skill tool with "tracker" and `publish` the whole breakdown from one manifest, kept in a temporary folder outside the repo: the source issue as `parent`, the tickets listed blockers first, their edges in `blocked_by`. Run the dry run, show its plan, and `--apply` only once the user approves it. Report any mismatches. A blocker that already exists on the tracker has no manifest key: add that edge afterwards, as the tracker doc says. `--apply` gives a new label a random colour, so where the repo's label doc sets one for the Sandcastle label, create the label that way before applying.
+- **Another tracker, or no `tracker` skill** → follow the repo's tracker doc. Create any missing label, then publish one issue per ticket, blockers first, so each reference and edge uses a real identifier. Set the parent link and labels, and use the tracker's native blocking relationship where it has one; otherwise list the blocking issues under "Blocked by". If a run stops partway, check which tickets exist before creating more.
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 

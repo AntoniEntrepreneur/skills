@@ -2,4 +2,4 @@
 "mattpocock-skills": patch
 ---
 
-`to-tickets` asks whether tickets should be handed to Sandcastle and confirms the group label (`sandcastle:<parent spec issue>`), and applies the approved label at publish time.
+`to-tickets` hands tickets to Sandcastle by default in a repo with a `.sandcastle/` directory, showing the group label in the breakdown so you can change or decline it, and publishes through the `tracker` skill after a dry run.
