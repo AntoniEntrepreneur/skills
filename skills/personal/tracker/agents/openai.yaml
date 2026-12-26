@@ -1,0 +1,3 @@
+interface:
+  display_name: "Tracker"
+  short_description: "Read and claim GitHub issues in your own repo"
