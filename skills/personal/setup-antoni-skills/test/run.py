@@ -270,6 +270,131 @@ def test_non_ascii_paths():
         check("probe non-ascii: language", facts["languages"] == ["Python"], facts["languages"])
 
 
+def test_skip_doc():
+    """A declined doc is neither staged nor installed, and no drafted pointer leads to it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp, files={"GLOSSARY.md": "x\n"})
+        staging = Path(tmp) / "staging"
+        f.setup("render", str(staging))
+        pointers = (staging / "pointers.md").read_text()
+        check("skip: all docs pointed to without it", all(f"(docs/agents/{d})" in pointers for d in ("project-map.md", "domain.md", "documentation.md", "skills.md", "issue-tracker.md", "labels.md")), pointers)
+
+        out = f.setup("render", str(staging), "--skip", "labels", "--skip", "domain.md", "--skip", "project-map")
+        check("skip render: exit 0", out.returncode == 0, out.stderr)
+        check("skip render: not staged, stale copy removed", not any((staging / d).exists() for d in ("labels.md", "domain.md", "project-map.md")))
+        pointers = (staging / "pointers.md").read_text()
+        check("skip render: no pointers", not any(d in pointers for d in ("labels.md", "domain.md", "project-map.md")), pointers)
+        check("skip render: shared lines survive", "(GLOSSARY.md)" in pointers and "(docs/agents/issue-tracker.md)" in pointers, pointers)
+
+        path = staging / "documentation.md"
+        path.write_text(path.read_text().replace("<fill:", "filled:"))
+        applied = f.setup("install", str(staging), "--skip", "labels", "--skip", "domain", "--skip", "project-map", "--apply")
+        check("skip install: exit 0", applied.returncode == 0, applied.stderr)
+        check("skip install: says so", "skip   docs/agents/labels.md" in applied.stdout, applied.stdout)
+        installed = sorted(p.name for p in (f.root / "docs/agents").glob("*.md"))
+        check("skip install: the rest only", installed == ["documentation.md", "issue-tracker.md", "skills.md"], installed)
+
+
+def test_skip_without_glossary():
+    """Without a glossary, declining domain.md drops the whole domain line."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp)
+        staging = Path(tmp) / "staging"
+        f.setup("render", str(staging), "--skip", "domain")
+        pointers = (staging / "pointers.md").read_text()
+        check("skip domain: line gone", "Domain language" not in pointers and "GLOSSARY" not in pointers, pointers)
+
+
+def test_skip_unknown():
+    """An unknown doc name is rejected with the valid names, and nothing is written."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp)
+        staging = Path(tmp) / "staging"
+        out = f.setup("render", str(staging), "--skip", "lables")
+        check("skip unknown: rejected", out.returncode != 0, out.returncode)
+        valid = ("issue-tracker", "labels", "domain", "documentation", "project-map", "skills")
+        check("skip unknown: lists names", "lables" in out.stderr and all(n in out.stderr for n in valid), out.stderr)
+        check("skip unknown: wrote nothing", not staging.exists())
+        check("skip: needs a name", f.setup("render", str(staging), "--skip").returncode != 0 and not staging.exists())
+
+
+def start_conflict(f):
+    """Leave the fixture's repo in a merge that stopped on a conflict."""
+    ident = ("-c", "user.name=t", "-c", "user.email=t@t")
+    f.git("checkout", "-q", "-b", "other")
+    (f.root / "a.txt").write_text("theirs\n")
+    f.git(*ident, "commit", "-qam", "theirs")
+    f.git("checkout", "-q", "-")
+    (f.root / "a.txt").write_text("ours\n")
+    f.git(*ident, "commit", "-qam", "ours")
+    subprocess.run(["git", *ident, "merge", "other"], cwd=f.root, capture_output=True)
+
+
+def test_unresolved_merge():
+    """During a merge every command stops with the reason, and writes neither files nor labels."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp, files={"a.txt": "base\n"})
+        staging = Path(tmp) / "staging"
+        ready = Path(tmp) / "ready"
+        f.setup("render", str(ready))
+        for name in ("project-map.md", "documentation.md"):
+            (ready / name).write_text("done\n")
+        start_conflict(f)
+        runs = {
+            "probe": f.setup("probe"),
+            "render": f.setup("render", str(staging)),
+            "install": f.setup("install", str(ready), "--apply"),
+            "labels": f.setup("labels", "--apply"),
+            "commit": f.setup("commit", "AGENTS.md", "--apply"),
+        }
+        for name, out in runs.items():
+            check(f"merge {name}: exit 3", out.returncode == 3, out.returncode)
+            check(f"merge {name}: explains", "merge" in out.stderr and "a.txt" in out.stderr, out.stderr)
+        check("merge: nothing written", not staging.exists() and not (f.root / "docs").exists() and f.gh_calls() == [])
+
+        (f.root / "a.txt").write_text("resolved\n")
+        f.git("add", "a.txt")
+        out = f.setup("install", str(ready), "--apply")
+        check("merge resolved, uncommitted: still stops", out.returncode == 3 and not (f.root / "docs").exists(), out.stderr)
+
+
+def test_commit():
+    """Commit takes the named setup files only, and only with --apply."""
+    files = {"AGENTS.md": "# W\n", "app.py": "", "docs/agents/triage-labels.md": "x\n"}
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp, files=files)
+        f.git("config", "user.name", "t")
+        f.git("config", "user.email", "t@t")
+        (f.root / "AGENTS.md").write_text("# W\n\npointers\n")
+        (f.root / "docs/agents/labels.md").write_text("labels\n")
+        (f.root / "docs/agents/triage-labels.md").unlink()
+        (f.root / "app.py").write_text("staged by the user\n")
+        f.git("add", "app.py")
+        (f.root / "notes.txt").write_text("untracked\n")
+        paths = ("AGENTS.md", "docs/agents/labels.md", "docs/agents/triage-labels.md")
+
+        def git_out(*args):
+            return subprocess.run(["git", *args], cwd=f.root, capture_output=True, text=True).stdout
+
+        head = git_out("rev-parse", "HEAD")
+        dry = f.setup("commit", *paths)
+        check("commit dry: exit 0", dry.returncode == 0, dry.stderr)
+        check("commit dry: lists files", all(p in dry.stdout for p in paths), dry.stdout)
+        check("commit dry: no commit, index untouched", git_out("rev-parse", "HEAD") == head and git_out("diff", "--cached", "--name-only") == "app.py\n")
+
+        applied = f.setup("commit", *paths, "--apply")
+        check("commit apply: exit 0", applied.returncode == 0, applied.stderr)
+        committed = sorted(git_out("show", "--name-only", "--format=", "HEAD").split())
+        check("commit apply: setup files only", committed == sorted(paths), committed)
+        check("commit apply: user's work left", git_out("status", "--porcelain") == "M  app.py\n?? notes.txt\n", git_out("status", "--porcelain"))
+
+        head = git_out("rev-parse", "HEAD")
+        other = f.setup("commit", "app.py", "--apply")
+        check("commit: refuses other files", other.returncode != 0 and "app.py" in other.stderr and git_out("rev-parse", "HEAD") == head, other.stderr)
+        none = f.setup("commit", "AGENTS.md", "--apply")
+        check("commit: nothing changed", none.returncode == 0 and git_out("rev-parse", "HEAD") == head, none.stderr)
+
+
 for test in [v for k, v in sorted(globals().items()) if k.startswith("test_")]:
     test()
 

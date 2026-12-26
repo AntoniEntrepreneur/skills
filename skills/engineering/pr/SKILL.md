@@ -1,6 +1,6 @@
 ---
 name: pr
-description: "Use when writing a PR title or body."
+description: "Use before creating any pull request, and when writing a PR title or body."
 metadata:
   credits:
     skill: show-me
@@ -10,6 +10,10 @@ metadata:
 ---
 
 Use the user's domain language from `GLOSSARY.md` in both the title and the body.
+
+## Creating the PR
+
+Load this skill before the PR is created, so it opens with the title and body below. Name the target repo on the command (`gh pr create -R <owner>/<repo>`), taken from the user's own remote: in a fork, a bare `gh` command can target the upstream parent.
 
 ## Title
 
@@ -171,6 +175,8 @@ You may use one of these, you may use several, it is unlikely you will use all o
 ### Evidence
 
 Concrete evidence that the change works. Show a before and after.
+
+A docs-only change needs no before and after: one line naming what you checked, such as the links resolving, is enough.
 
 Screenshots are S-tier - when the environment is set up for it and the change is visual.
 

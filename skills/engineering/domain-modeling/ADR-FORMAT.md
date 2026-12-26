@@ -27,7 +27,13 @@ The code says _what_ the app does, and stays the source of truth for it. An ADR 
 
 ## Numbering
 
-Scan `docs/adr/` for the highest existing number and increment by one.
+Get the number from the checker, run from the project's root:
+
+```
+python3 <this skill's folder>/check.py --next-adr docs/adr
+```
+
+Pass the directory the ADR goes in: each ADR directory has its own sequence. The number is free across every local branch, every remote branch as of the last fetch, and the uncommitted files of every worktree, so another session's ADR does not collide with yours.
 
 ## When to offer an ADR
 

@@ -7,6 +7,7 @@ Exits non-zero on a failure. Run it after changing setup.py or git_guard.py.
 import hashlib
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -293,7 +294,7 @@ def test_wire():
         check("wire: exit 0", out.returncode == 0, out.stderr)
         data = json.loads(f.read("package.json"))
         check("wire: exact pin", data["dependencies"]["@ai-hero/sandcastle"] == "0.12.0")
-        check("wire: script", data["scripts"]["sandcastle"] == "npx tsx .sandcastle/main.mts" and data["scripts"]["test"] == "x")
+        check("wire: script", data["scripts"]["sandcastle"] == "node --import tsx .sandcastle/main.mts" and data["scripts"]["test"] == "x")
         check("wire: postinstall kept", data["scripts"]["postinstall"] == "husky")
         check("wire: npm installs patch-package", f.calls("npm") == [["install", "--save-dev", "patch-package"]], f.calls("npm"))
 
@@ -307,6 +308,46 @@ def test_wire_creates_package_json():
         data = json.loads(f.read("package.json"))
         check("wire new: postinstall", data["scripts"]["postinstall"] == "patch-package")
         check("wire new: npm", f.calls("npm") == [["install", "--save-dev", "tsx", "patch-package"]], f.calls("npm"))
+
+
+def test_wire_start_command():
+    """Wire migrates the old start command, and reports a customised one without touching it."""
+    new = "node --import tsx .sandcastle/main.mts"
+    for name, have, want in (
+        ("old", "npx tsx .sandcastle/main.mts", new),
+        ("customised", "npx tsx .sandcastle/main.mts --max 2", "npx tsx .sandcastle/main.mts --max 2"),
+    ):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Fixture(tmp, files={"package.json": json.dumps({"scripts": {"sandcastle": have}})})
+            f.setup("fetch", str(f.staging))
+            out = f.setup("wire", str(f.staging), "--apply").stdout
+            got = json.loads(f.read("package.json"))["scripts"]["sandcastle"]
+            check(f"wire {name} command: result", got == want, got)
+            reported = f"keep   scripts.sandcastle is {have!r}" in out
+            check(f"wire {name} command: reported", reported == (name == "customised"), out)
+
+
+def test_wire_gitignore():
+    """Wire ignores dependency folders, agent worktrees and .DS_Store, each once."""
+    wanted = ["node_modules/", ".claude/worktrees/", ".DS_Store"]
+    for name, before, after in (
+        ("new", None, "node_modules/\n.claude/worktrees/\n.DS_Store\n"),
+        ("partial", "dist\n/node_modules", "dist\n/node_modules\n.claude/worktrees/\n.DS_Store\n"),
+    ):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Fixture(tmp, files={} if before is None else {".gitignore": before})
+            f.setup("fetch", str(f.staging))
+            dry = f.setup("wire", str(f.staging)).stdout
+            check(f"gitignore {name}: planned", ".gitignore" in dry and ".DS_Store" in dry, dry)
+            check(f"gitignore {name}: dry writes nothing", (f.read(".gitignore") if before is not None else None) == before)
+            f.setup("wire", str(f.staging), "--apply")
+            check(f"gitignore {name}: written", f.read(".gitignore") == after, repr(f.read(".gitignore")))
+            again = f.setup("wire", str(f.staging), "--apply").stdout
+            check(f"gitignore {name}: rerun adds nothing", f.read(".gitignore") == after and ".gitignore" not in again, again)
+            (f.root / "node_modules").mkdir()
+            write_tree(f.root, {"node_modules/x": "x", ".claude/worktrees/a/x": "x", "sub/.DS_Store": "x"})
+            status = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=f.root, capture_output=True, text=True).stdout
+            check(f"gitignore {name}: git ignores them", not any(e.rstrip("/") in status for e in wanted), status)
 
 
 def test_agents_merges_and_reports():
@@ -355,6 +396,46 @@ def test_agents_merges_and_reports():
         again = f.setup("agents", str(f.staging), "--apply")
         check("agents again: hooks idempotent", "merge" not in again.stdout.split("Skills")[0].split("Git guard hooks")[1], again.stdout)
         check("agents again: makefile once", f.read("Makefile").count("include") == 1)
+
+
+def test_agents_write_protected_hooks_file():
+    """A blocked hooks file leaves every other write done, and the printed command finishes the job."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp, files={".claude/settings.json": "{}\n"})
+        f.setup("fetch", str(f.staging))
+        settings = f.root / ".claude/settings.json"
+        settings.chmod(0o444)
+        # A relative staging path, as an agent might pass it.
+        out = f.setup("agents", "../staging", "--apply")
+        check("blocked: exit 4", out.returncode == 4, f"{out.returncode} {out.stderr}")
+        check("blocked: file untouched", f.read(".claude/settings.json") == "{}\n")
+        check("blocked: names the file", f"blocked {settings.resolve()}" in out.stdout, out.stdout)
+        check("blocked: other hooks written", (f.root / ".codex/hooks.json").is_file() and (f.root / ".agents/hooks.json").is_file())
+        check("blocked: skills added", len(f.calls("npx")) == 2, f.calls("npx"))
+        check("blocked: makefile written", "include" in f.read("Makefile"))
+        command = out.stdout.strip().splitlines()[-1].strip()
+        parts = shlex.split(command)
+        check("blocked: absolute paths", parts[:2] == ["cd", str(f.root.resolve())] and str(SETUP.resolve()) in parts and str(f.staging.resolve()) in parts, command)
+
+        settings.chmod(0o644)
+        # As the user would: another folder and another TMPDIR.
+        env = {**os.environ, "PATH": f"{f.bin}:{os.environ['PATH']}", **f.env, "TMPDIR": str(f.tmp)}
+        done = subprocess.run(["sh", "-c", command], cwd="/", env=env, capture_output=True, text=True)
+        check("rerun: exit 0", done.returncode == 0, done.stdout + done.stderr)
+        check("rerun: guard merged", "git_guard.py claude" in f.read(".claude/settings.json"), done.stdout)
+        check("rerun: nothing left", "blocked" not in done.stdout and "merge   " not in f.setup("agents", str(f.staging)).stdout.split("Git guard hooks")[1])
+
+
+def test_agents_blocked_skill_add():
+    """A skill that can't be added doesn't stop the other writes."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp)
+        f.setup("fetch", str(f.staging))
+        out = f.setup("agents", str(f.staging), "--apply", FAKE_FAIL="npx")
+        check("blocked skill: exit 4", out.returncode == 4, f"{out.returncode} {out.stderr}")
+        check("blocked skill: both tried", len(f.calls("npx")) == 2 and "blocked skill pr" in out.stdout and "blocked skill tdd" in out.stdout, out.stdout)
+        check("blocked skill: hooks and makefile written", (f.root / ".claude/settings.json").is_file() and (f.root / "Makefile").is_file())
+        check("blocked skill: command", f"agents {f.staging.resolve()} --apply" in out.stdout, out.stdout)
 
 
 def test_agents_good_dockerfile_and_host_codex():

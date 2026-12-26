@@ -54,6 +54,8 @@ The phases are gates, not a checklist. The agent cannot enter a phase until a sp
 
 Phase 5 has one exception. The agent writes the regression test before the fix, but only if a **correct seam** exists for it: one where the test exercises the real bug pattern as it occurs at the call site. Where the only available seam is too shallow, the skill tells the agent to say so instead of writing a test that gives false confidence. The missing seam is itself a finding, and the agent records it instead of hiding it.
 
+In Phase 4 the agent also adds one probe first and sees it print before adding more, so that a silent probe is not read as evidence.
+
 ## Common questions
 
 **It fires on quick questions where I just wanted a direct answer.**
