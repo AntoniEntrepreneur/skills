@@ -33,7 +33,15 @@ Write like one smart person talking to another mid-conversation:
 
 ## 3. Check
 
-Dispatch one subagent, **started with a fresh context window**, so it reads the draft as a stranger. Give it only:
+First run the pattern check. Save the draft to a file if it lives only in chat, then run [`tells.py`](tells.py) from this skill's folder:
+
+```bash
+python3 <this skill's folder>/tells.py <draft file>
+```
+
+Add `--plain` when the destination doesn't render Markdown (an email, a form field, a plain-text doc). Each hit is a line number, a tell and a quote; the exit status is 1 when there are any. Rewrite each hit in the step 2 voice, or reject it when it falls under "Leave these alone" or second-hand text. One run is enough.
+
+Then, with those fixed, dispatch one subagent, **started with a fresh context window**, so it reads the draft as a stranger. Give it only:
 
 - the draft,
 - the path to [`TELLS.md`](TELLS.md),
@@ -41,7 +49,7 @@ Dispatch one subagent, **started with a fresh context window**, so it reads the 
 
 Then fix every reported hit: rewrite it in the step 2 voice, or reject it when it falls under "Leave these alone" or second-hand text. Run one check cycle, not a loop.
 
-The step is done when every hit is either rewritten or rejected for a stated reason.
+The step is done when every hit, the script's and the reviewer's, is either rewritten or rejected for a stated reason.
 
 ## 4. Deliver
 

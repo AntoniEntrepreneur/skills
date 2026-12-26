@@ -34,7 +34,15 @@ Pisz jak jedna bystra osoba, która mówi do drugiej w środku rozmowy:
 
 ## 3. Sprawdzenie
 
-Wyślij jednego subagenta, **uruchomionego ze świeżym oknem kontekstu**, żeby przeczytał szkic jak obcy. Daj mu tylko:
+Najpierw uruchom sprawdzenie wzorcami. Jeśli szkic istnieje tylko w czacie, zapisz go do pliku, a potem uruchom [`tells.py`](tells.py) z folderu tego skilla:
+
+```bash
+python3 <folder tego skilla>/tells.py <plik ze szkicem>
+```
+
+Dodaj `--plain`, gdy miejsce docelowe nie renderuje Markdowna (mail, pole formularza, zwykły dokument). Każde trafienie to numer linii, nazwa śladu i cytat; gdy jakieś są, kod wyjścia to 1. Przepisz każde w stylu z kroku 2 albo odrzuć, gdy podpada pod „Zostaw w spokoju” albo pod cudzy tekst. Jedno uruchomienie wystarczy.
+
+Po tych poprawkach wyślij jednego subagenta, **uruchomionego ze świeżym oknem kontekstu**, żeby przeczytał szkic jak obcy. Daj mu tylko:
 
 - szkic,
 - ścieżkę do [`TELLS.md`](TELLS.md),
@@ -42,7 +50,7 @@ Wyślij jednego subagenta, **uruchomionego ze świeżym oknem kontekstu**, żeby
 
 Potem popraw każde zgłoszenie: przepisz je w stylu z kroku 2 albo odrzuć, gdy podpada pod „Zostaw w spokoju” albo pod cudzy tekst. Jeden cykl sprawdzenia, bez pętli.
 
-Krok jest skończony, gdy każde zgłoszenie jest przepisane albo odrzucone z podanym powodem.
+Krok jest skończony, gdy każde zgłoszenie, ze skryptu i od recenzenta, jest przepisane albo odrzucone z podanym powodem.
 
 ## 4. Oddanie
 
