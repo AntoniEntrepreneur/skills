@@ -1,46 +1,52 @@
 # My skills pack
 
-My fork of [mattpocock/skills](https://github.com/mattpocock/skills): Matt's skills, my edits to some of them, and my own skills in [`skills/personal/`](./skills/personal/README.md). Used with Claude Code, and with Antigravity (`agy`) as Sandcastle's Gemini implementer.
+This is my fork of [mattpocock/skills](https://github.com/mattpocock/skills). It has Matt's skills, my edits to some of them, and the ones I wrote myself, which live in [`skills/personal/`](./skills/personal/README.md): `/ghost` and `/ghost-pl` for prose without AI tells, `/explain` and `/quiz` for learning jargon, `/setup-sandcastle`, and a few more. I use the pack with Claude Code, and with Antigravity (`agy`) as Sandcastle's Gemini implementer.
 
 ## Install skills
 
-See what the pack offers:
+To see what's in the pack:
 
 ```bash
 npx skills add AntoniEntrepreneur/skills -l
 ```
 
-Install into a project (run from the project's root folder) by naming the skills you want:
+To install into a project, run this from its root folder and name the skills you want:
 
 ```bash
 npx skills add AntoniEntrepreneur/skills -a claude-code antigravity-cli -s grilling prototype tdd
 ```
 
-Add `-g` to install for every project instead (`~/.claude/skills/`, and `~/.gemini/antigravity-cli/skills/` for `agy`). A project install puts each skill in `.agents/skills/`, where `agy` reads it, and symlinks it into `.claude/skills/` for Claude Code. `skills-lock.json` records where each skill came from. Remove one with `npx skills remove <skill>` (plus `-g` for a global one).
+Each skill lands in `.agents/skills/`, where `agy` reads it, with a symlink in `.claude/skills/` for Claude Code. `skills-lock.json` records where it came from.
 
-In a new project, include `setup-antoni-skills` and run `/setup-antoni-skills` once: it writes the `docs/agents/` files the engineering skills read.
+Add `-g` and the skills go in for every project instead (`~/.claude/skills/`, and `~/.gemini/antigravity-cli/skills/` for `agy`). `npx skills remove <skill>` takes one out; that needs `-g` too if the skill is global.
+
+In a new project, include `setup-antoni-skills` and run `/setup-antoni-skills` once. It writes the `docs/agents/` files the engineering skills read.
 
 ## Change a skill
 
-An installed skill is a copy, and updating overwrites it, so change it here, not in a project:
+An installed skill is a copy, and the next update overwrites it. So change it here, not in the project:
 
-1. In `~/Code/skills`, make a branch and edit the skill's `SKILL.md`.
+1. In your clone of this repo, make a branch and edit the skill's `SKILL.md`.
 2. Open a PR into this fork and merge it.
-3. Pull the change into each place that uses it: `npx skills update -p -y` in a project (on a branch, through a PR), `npx skills update -g -y` for global skills.
+3. Pull the change into each place that uses the skill. In a project that's `npx skills update -p -y`, on a branch, through a PR. For global skills it's `npx skills update -g -y`.
 
-A new skill of my own goes in `skills/personal/<name>/SKILL.md`, with a line in `skills/personal/README.md`. Then install it like any other.
+A new skill of my own goes in `skills/personal/<name>/SKILL.md`, plus a line in `skills/personal/README.md`. After that it installs like any other.
 
 ## Take Matt's updates
 
 Every Monday the **Upstream sync** workflow checks Matt's repo. If he has new commits, it opens a PR called "Upstream: N new commits from mattpocock/skills".
 
 1. Read what changes in the skills I use.
-2. Merge with **Create a merge commit**. A squash makes the next sync conflict again.
+2. Merge with **Create a merge commit**. Squash it and the next sync conflicts all over again.
 3. Run the `npx skills update` commands from step 3 above.
 
-If the PR shows conflicts (Matt and I changed the same lines), merge by hand on a branch: `git fetch upstream && git merge upstream/main`, fix the marked lines, then open a PR. Do the same if the workflow run fails, which happens when Matt changes files under `.github/workflows/`. Matt's `setup-matt-pocock-skills` is deleted here, so a sync that edits it conflicts as modify/delete: keep it deleted (`git rm -r skills/engineering/setup-matt-pocock-skills`).
+Sometimes the PR shows conflicts, because Matt and I changed the same lines. Then merge by hand on a branch: `git fetch upstream && git merge upstream/main`, fix the marked lines, open a PR. Do the same if the workflow run fails, which happens when Matt changes files under `.github/workflows/`.
+
+One conflict to expect: I deleted Matt's `setup-matt-pocock-skills`, so a sync that edits it conflicts as modify/delete. Keep it deleted (`git rm -r skills/engineering/setup-matt-pocock-skills`).
 
 ## On a new computer
+
+Clone the fork wherever you keep repos (`~/Code/skills` here) and add Matt's repo as `upstream`:
 
 ```bash
 git clone https://github.com/AntoniEntrepreneur/skills ~/Code/skills

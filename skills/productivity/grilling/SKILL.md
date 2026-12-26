@@ -5,6 +5,8 @@ description: Grill the user relentlessly about a plan, decision, or idea. Use wh
 
 Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
 
+Before the first round, check the project's existing issues and recent PRs for the same subject: they show what is already settled, in flight or rejected.
+
 Open with two or three sentences of plain prose, before the first round: what you understand is being decided, and what you take as already fixed. A misread then costs the user a paragraph instead of a round.
 
 Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Ask the whole frontier in one round — all of it, however long that runs, hardest first, so the decisions with the widest blast radius meet the user's freshest attention. Then wait for the user's answers before the next round.
@@ -23,6 +25,8 @@ The _decisions_ are the user's: put each to them and wait. When an answer collid
 
 Each question is a **briefing**: the user answers it from the message alone, without opening a file, searching the repo, or scrolling back. Spell out every identifier, ID, filename and prior fact the question leans on — restate the one line you depend on rather than citing an earlier round by number.
 
+A term you coined, a name for something that neither the user nor the repo calls that, is defined in plain words before any question that asks about it.
+
 **One decision per question**, and the arrow is the test: exactly one ➡️ under every ❓. Two recommendations means it is two questions; none means it isn't finished.
 
 Seven glyphs carry the roles, so the user can skim the left margin for the one they want:
@@ -37,7 +41,7 @@ Seven glyphs carry the roles, so the user can skim the left margin for the one t
 | ⚠️ | unverified — distrust this line |
 | ➡️ | your recommendation |
 
-**Tickets.** A question takes the next integer at the moment you emit it, the way a customer takes a number on arrival, so the tickets you hand out run consecutively: Q1, Q2, Q3. Reserving a number in advance for a node you planned to reach is what produces a round of Q1, Q3, Q7. One counter runs the whole session — Round 2 opens where Round 1 stopped, and a decision that exists only because of an earlier answer takes the next free ticket like any other question, carrying 🔗 with the answer it hangs off. After a compaction, recover the counter from the highest ❓ already asked.
+**Tickets.** A question takes the next integer at the moment you emit it, the way a customer takes a number on arrival, so the tickets you hand out run consecutively: Q1, Q2, Q3. Reserving a number in advance for a node you planned to reach is what produces a round of Q1, Q3, Q7. One counter runs the whole session — Round 2 opens where Round 1 stopped, and a decision that exists only because of an earlier answer takes the next free ticket like any other question, carrying 🔗 with the answer it hangs off. A question you ask again, because it went unanswered or its answer collided with a fact, keeps the number it already has. After a compaction, recover the counter from the highest ❓ already asked.
 
 The skeleton:
 
