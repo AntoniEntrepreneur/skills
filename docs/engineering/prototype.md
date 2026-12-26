@@ -17,7 +17,9 @@ You will also arrive here without choosing to. [wayfinder](https://aihero.dev/sk
 The question picks the branch, and the branches produce different artifacts:
 
 - **"Does this logic / state model feel right?"**: a **single shareable HTML file**. One self-contained page, no build and no server, that someone opens by double-clicking. It carries a labelled state panel that re-renders after every click, free-play buttons for poking at the model in any order, and tabbed **guided walkthroughs** (one scenario per tab, each with the ordered buttons to press underneath it). Everything is labelled in domain language, so you can hand it to a designer, a PM or a domain expert and let them try the model themselves. The logic behind the page is a small pure module (a reducer, a machine, a set of functions) with no DOM code in it, so you can move the validated version straight into the real code.
-- **"What should this look like?"**: several **radically different** UI variations on one route, switchable from a floating bottom bar and a `?variant=` URL param. Variants must disagree about structure, not colour; three card grids with small tweaks answer nothing. They render inside a real page wherever possible, against real data and real density, because a variant judged on an empty page always looks fine. Once you pick a winner, the agent asks whether you want a **tunable version**: the winner with a floating panel of sliders, colour swatches, toggles, selects and editable text. You tune it by hand, press **Copy changes**, and paste the exact `before → after` values back to the agent.
+- **"What should this look like?"**: several **radically different** UI variations on one route, switchable from a floating bottom bar (the same one every time, with phone and desktop frames when screen size matters) and a `?variant=` URL param. Variants must disagree about structure, not colour; three card grids with small tweaks answer nothing. They render inside a real page wherever possible, against real data and real density, because a variant judged on an empty page always looks fine. Once you pick a winner, the agent asks whether you want a **tunable version**: the winner with a floating panel of sliders, colour swatches, toggles, selects and editable text. You tune it by hand, press **Copy changes**, and paste the exact `before → after` values back to the agent.
+
+In both branches the agent looks before you do. It screenshots each variant in headless Chrome, at phone and desktop sizes in light and dark, and reads the console errors and sideways overflow before handing over.
 
 Both keep state in memory, start with no setup, and show you the full state after every step. The moment you find yourself hardening one (adding a test, wiring the real database, generalising for a case you might want later), you have stopped prototyping.
 
@@ -46,11 +48,18 @@ That is a different artifact that happens to share this skill's name. A prototyp
 **How do I run it in its own session?**
 A prototype lives in its own directory and generates a lot of [context](https://www.aihero.dev/ai-coding-dictionary/context) you don't want in the thread that asked the question, so run it somewhere else and bring back only the answer. Use [handoff](https://aihero.dev/skills-handoff) to move the work into that session and to bring the answer back.
 
+**Why does it ask to run a command outside the sandbox, or to install a headless shell?**
+On macOS your installed Chrome does not start inside an agent's [sandbox](https://www.aihero.dev/ai-coding-dictionary/sandbox), but Playwright's headless shell does. Install it once with `npx playwright install chromium-headless-shell` and the screenshots run sandboxed. Either way the browser is headless with a throwaway profile, so it never touches your tabs or sign-ins.
+
+**It passed the screenshots and still broke on my iPhone.**
+The screenshots come from Chrome, which does not reproduce failures that only happen in Safari. If the design will be used on an iPhone or in Safari, try the prototype there yourself.
+
 **Isn't this the fastest possible way to burn tokens?**
 It can be, if you prototype questions you could have answered by talking, or let one prototype sprawl across a whole feature. The comparison that matters isn't tokens against zero; it's [tokens](https://www.aihero.dev/ai-coding-dictionary/token) against building the wrong state model and finding out after it has production callers. Keep the question narrow and the run short, and the spend stays proportionate.
 
 ## It's working if
 
+- The page you are handed has already been opened: the agent tells you what it saw, and you do not find a blank screen or a red console.
 - You can say in one sentence what question the prototype exists to answer, and it's written at the top of the demo, not just in your head.
 - Someone who doesn't read code can drive the logic demo. They open the file, press the buttons in a walkthrough tab, and describe what they see in their own words.
 - Someone says "wait, that shouldn't be possible" or "huh, I assumed X". That's a bug in the *idea*, which is what the prototype is for.
