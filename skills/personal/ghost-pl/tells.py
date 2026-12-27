@@ -64,7 +64,8 @@ def hide_code_blocks(text):
                 fence = None
             out.append("")
             previous = "code"
-        elif marker:
+        # Inline code such as ```x``` opens nothing: a backtick fence has no backtick after it.
+        elif marker and not (marker[1][0] == "`" and "`" in line[marker.end() :]):
             fence = marker[1]
             out.append("")
             previous = "code"

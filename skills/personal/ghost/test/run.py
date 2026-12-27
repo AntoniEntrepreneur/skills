@@ -242,6 +242,11 @@ def patterns():
             check(f"{tell}: passes {text!r}", tell not in names(result), result.stdout + result.stderr)
 
 
+def inline_backticks():
+    out = scan("```npm test``` runs the suite.\n\nWe delve into it.\n").stdout
+    check("inline triple backticks hide nothing after them", "delve" in out, out)
+
+
 def shared():
     check(
         "the shared part is identical in both skills",
@@ -252,6 +257,7 @@ def shared():
 
 behaviour()
 patterns()
+inline_backticks()
 shared()
 if failures:
     print(f"\n{len(failures)} failed")
