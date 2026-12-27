@@ -59,7 +59,9 @@ Show the user each draft before writing it.
 
 ## 5. Wire up `package.json`
 
-Run `wire <dir>`, then with `--apply`. It pins `@ai-hero/sandcastle` to exactly the pack's engine version (the patch fits one version only), adds `tsx` and `patch-package`, adds the `sandcastle` and `postinstall` scripts, and runs `npm install`. When the project already has a different script under one of those names, `wire` leaves it alone and says so: edit it by hand so it also runs the pack's command.
+Run `wire <dir>`, then with `--apply`. It pins `@ai-hero/sandcastle` to exactly the pack's engine version (the patch fits one version only), adds `tsx` and `patch-package`, adds the `sandcastle` and `postinstall` scripts, adds `node_modules/`, `.claude/worktrees/` and `.DS_Store` to `.gitignore`, and runs `npm install`.
+
+The `sandcastle` script is `node --import tsx .sandcastle/main.mts`, which needs no local socket, so it runs in a sandboxed shell. `wire` migrates the older `npx tsx` form. When the project already has a different script under one of those names, `wire` leaves it alone and says so: edit it by hand so it also runs the pack's command.
 
 **Done when** `npm install` reports `patch-package` applying the Sandcastle patch.
 
@@ -77,7 +79,9 @@ Run `agents <dir>`. It checks each agent the pack's table names (Claude, `agy` a
 
 Compare `sandcastle.config.mts` with `lib/projectConfig.mts` too, for anything the table doesn't know about yet.
 
-Show the user the plan and your Dockerfile and config drafts, then run `agents <dir> --apply` and write the drafts. Commit everything, hooks, guard and skills included, because the sandbox works on a checkout of the branch.
+Show the user the plan and your Dockerfile and config drafts, then run `agents <dir> --apply` and write the drafts.
+
+Exit 4 means a write was blocked, usually a sandbox protecting the agent's own settings file. Everything else is written, and the output names what was blocked and ends with a command that finishes the job. Give the user that command exactly as printed, to run in their own terminal, and wait until they have. Then commit everything, hooks, guard and skills included, because the sandbox works on a checkout of the branch.
 
 **Done when** a rerun of `agents <dir>` reports nothing left to fix, or the user declined a line; report each declined one with the agent that will fail without it.
 
@@ -87,11 +91,15 @@ Run `record <dir>`, then with `--apply`. It writes `.sandcastle/pack.json` and r
 
 ## 8. Things only the user can do
 
-Run `chores`. Ask the user for each item it reports missing, on an update too.
+Run `chores`, then `chores --apply`, which creates the `sandcastle` label (it admits an issue) when the repo lacks it.
 
-- `.sandcastle/.env` (gitignored by the pack's `.sandcastle/.gitignore`) needs `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) and `GH_TOKEN`. `chores` names the missing keys and never prints a value. The user pastes them in; never read the file yourself.
-- To run a role on `agy`, run `agy` once on the host and sign in. To run one on Codex, run `codex login` on the host.
-- The `sandcastle` label admits an issue. `chores --apply` creates it when the repo lacks it.
+When a token is missing, on an update too, `chores` prints a command that runs [wizard.sh](./wizard.sh). Hand that command to the user exactly as printed, to run in their own terminal, and wait until they have. Never run it yourself, take a token in the chat or read `.sandcastle/.env`: no token passes through an agent.
+
+The wizard saves `CLAUDE_CODE_OAUTH_TOKEN` and `GH_TOKEN` to `.sandcastle/.env`, offers the `agy` and `codex login` sign-ins (each optional) and checks that Docker is running. It skips what is already done, so the same command is the way back after a stop, or to sign in to `agy` or Codex later.
+
+Its checks are partial, so pass that on: the Claude token is saved unchecked, and only the GitHub token's read access is tested.
+
+**Done when** `chores` reports no missing key and the label exists.
 
 ## 9. Verify
 
@@ -101,4 +109,4 @@ Run `chores`. Ask the user for each item it reports missing, on an update too.
 
 **Done when** the checks pass, or each skipped one is named in the PR, and the PR is open.
 
-After changing `setup.py` or `git_guard.py`, run `python3 test/run.py` from this folder.
+After changing `setup.py`, `git_guard.py` or `wizard.sh`, run `python3 test/run.py` from this folder. The part of `wizard.sh` above its `STAGES` marker is the `wizard` skill's library: when a test says it differs, copy the library over again and leave the stages.

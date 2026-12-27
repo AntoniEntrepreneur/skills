@@ -27,6 +27,17 @@ The spec exists because context windows end. You settled many things while [gril
 
 So the spec does not validate or decide anything. It records what you decided, in your project's own vocabulary, so a fresh session can pick up the work without you explaining it again. If the spec states something you never said, that is a defect.
 
+## Closing a finished map
+
+On GitHub the spec goes up through the `tracker` skill where it is installed: you see a dry run first, and nothing is created until you approve it. Otherwise it follows the repo's tracker doc.
+
+When the spec comes from a [wayfinder](https://aihero.dev/skills-wayfinder) map, the map is closed with a comment linking the spec, but only if it is finished:
+
+| The map | What happens |
+| --- | --- |
+| No open tickets, and nothing under "Not yet specified" | Closed, with a link to the spec |
+| Either one still has something in it | Left open, and you are told why |
+
 ## Seams before prose
 
 Before it writes anything, `to-spec` sketches the **seams** where the feature will be tested, and checks them with you. It prefers existing seams to new ones, and picks the highest seam it can. The ideal number of seams for a change is one.

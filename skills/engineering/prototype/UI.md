@@ -55,7 +55,7 @@ Variants must be **structurally different**: different layout, different informa
 
 ### 3. Wire them together
 
-Create a single switcher component on the route:
+Render the variant named by `?variant=` on the route:
 
 ```tsx
 // pseudo-code, adapt to the project's framework
@@ -65,43 +65,58 @@ return (
     {variant === 'A' && <VariantA {...data} />}
     {variant === 'B' && <VariantB {...data} />}
     {variant === 'C' && <VariantC {...data} />}
-    <PrototypeSwitcher variants={['A','B','C']} current={variant} />
   </>
 );
 ```
 
-For sub-shape A (existing page): keep all the existing data fetching above the switcher; only the rendered subtree changes per variant.
+For sub-shape A (existing page): keep all the existing data fetching above the switch; only the rendered subtree changes per variant.
 
-For sub-shape B (new page): the throwaway route under `/prototype/<name>` mounts the same switcher.
+For sub-shape B (new page): the throwaway route under `/prototype/<name>` does the same.
 
-### 4. Build the floating switcher
+### 4. Mount the floating switcher
 
-A small fixed-position bar at the bottom-centre of the screen with three pieces:
+The bar is already written: [switcher.js](switcher.js), a plain ES module. Copy it next to the prototype and mount it with the variant keys, outside production only, so a stray prototype merge can't ship the bar to users:
 
-- **Left arrow**: cycles to the previous variant (wraps around).
-- **Variant label**: shows the current variant key and, if the variant exports a name, that name too. e.g. `B (Sidebar layout)`.
-- **Right arrow**: cycles forward (wraps around).
+```tsx
+// Next client component; adapt to the project's framework
+useEffect(() => {
+  if (process.env.NODE_ENV === "production") return;
+  let unmount: (() => void) | undefined;
+  let left = false;
+  import("./switcher.js").then(({ mountSwitcher }) => {
+    if (left) return;
+    unmount = mountSwitcher({ variants: ["A", "B", "C"], go: (url) => router.replace(url) });
+  });
+  return () => {
+    left = true;
+    unmount?.();
+  };
+}, [searchParams]);
+```
 
-Behaviour:
+The arrows and the `←` `→` keys cycle the variants and update `?variant=`, so a variant is shareable and reload-stable. Its options:
 
-- Clicking an arrow updates the URL search param (use the framework's router, e.g. `router.replace` on Next, `navigate` on React Router, etc) so the variant is shareable and reload-stable.
-- Keyboard: `←` and `→` arrow keys also cycle. Don't intercept arrow keys when an `<input>`, `<textarea>`, or `[contenteditable]` is focused.
-- Visually distinct from the page (e.g. high-contrast pill, subtle shadow) so it's obviously not part of the design being evaluated.
-- Hidden in production builds: gate on `process.env.NODE_ENV !== 'production'` or an equivalent check, so a stray prototype merge can't ship the bar to users.
+- `variants`: keys, or `{ key: "B", name: "Sidebar layout" }` to show a name in the bar.
+- `go`: the framework's router. Without it each switch is a full page load, which is right for a server-rendered or plain HTML page.
+- `frames`: `true` (or `["phone"]`) adds buttons that show the page at phone or desktop width. Pass it when the question turns on screen size.
 
-Put the switcher in a single shared component so both sub-shapes can reuse it. Locate it wherever shared UI lives in the project.
+A plain HTML page mounts it from a `<script type="module">`, and has to be served (`python3 -m http.server`): browsers refuse to load a module from a double-clicked file.
 
-### 5. Hand it over
+### 5. Look at it
+
+Screenshot every variant and fix what you see, following [LOOK.md](LOOK.md). Done when you have looked at each variant yourself.
+
+### 6. Hand it over
 
 Surface the URL (and the `?variant=` keys). The user will flip through whenever they get to it. The interesting feedback is usually **"I want the header from B with the sidebar from C"**, which is the actual design they want.
 
-### 6. Offer a tunable version
+### 7. Offer a tunable version
 
 Once the user has picked a winner (merge the parts first when they pick "the header from B with the sidebar from C"), ask every time: **"Want a tunable version?"** On a yes, follow [TUNE.md](TUNE.md) to put a knob panel over the winner. On a no, go straight to capture.
 
 Done when the user has answered, and on a yes, when their last pasted tuning is folded into the winner.
 
-### 7. Capture the answer and clean up
+### 8. Capture the answer and clean up
 
 Once a variant has won, capture the answer (which variant and why, plus the final tuned values if it was tuned), then capture the prototype the way the [SKILL](SKILL.md) describes. Fold the winner into the real code and move the rest onto the throwaway branch, not into main:
 

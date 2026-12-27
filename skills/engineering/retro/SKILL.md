@@ -1,6 +1,6 @@
 ---
 name: retro
-description: "Conduct a retrospective on a coding session."
+description: "Conduct a retrospective on one coding session or your last few."
 disable-model-invocation: true
 ---
 
@@ -10,7 +10,19 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
 
 1. Call the Skill tool with `writing-for-agents` for the style guide to steering files.
 
-2. Read the primary sources for the session the user specifies. This may mean searching through session logs on this machine. If the user doesn't specify a session, default to the current one.
+2. Read the primary sources for the sessions in scope: one session or the user's last N, in this project or in all of them. If the user doesn't say, take the current session.
+
+   [sessions.py](./sessions.py) reads Claude Code's session logs, so you write no parser of your own. Run it from the project as `python3 <this skill's folder>/sessions.py <command>`:
+
+   | Scope | Commands |
+   | --- | --- |
+   | The current session | `digest current`, for what a compaction or a subagent kept out of your context |
+   | Another session | `list` to find it, then `digest <id>` |
+   | The last N sessions | `list -n N`, then `errors -n N` for failures grouped across them, then `digest <id>` for the ones worth a closer look |
+
+   `list` and `errors` cover this project and its worktrees. Add `--all-projects` for every project, and `--exclude-current` or `--exclude-automated` when the user wants those left out. A digest's `L<n>` is the line in the log it names: read that line when the digest cuts it too short. Where the logs belong to another harness, which the script doesn't read, search them directly.
+
+   The script gathers. Finding the causes and ranking them is yours.
 
 3. Look for candidates for improvement in these categories.
 

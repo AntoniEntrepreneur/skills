@@ -1,4 +1,8 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>%%TITLE%%</title>
+<meta name="claude:search" content="A review sheet of drafted items, shown row by row. The reader approves, picks between versions or flags each one, with optional notes, and the answers are saved.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&display=swap">
@@ -19,7 +23,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { background: var(--paper); color: var(--ink); font: 16px/1.5 var(--body); }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--body); }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--sheet); }
 .wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .intro { background-color: var(--sheet); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 22px 22px; border-bottom: 1px solid var(--line); padding-block: 36px 28px; }
@@ -105,6 +109,7 @@ footer { padding-block: 32px 48px; color: var(--muted); font-size: 14px; }
   <ul class="how">
     <li><b>Approve</b> or <b>pick</b> each row you accept.</li>
     <li><b>Flag</b> any you disagree with. A note is optional and saves as you type.</li>
+    <li><b>Approve all remaining</b> accepts the rest. Flagged rows and choices are left as they are.</li>
     <li><b>Tell Claude</b> when you're done. Flags come back to chat.</li>
   </ul>
   <p class="banner" id="offline" hidden>Saving isn't available in this view, so your answers won't be kept. Open the page signed in to claude.ai to review it.</p>
@@ -115,6 +120,7 @@ footer { padding-block: 32px 48px; color: var(--muted); font-size: 14px; }
   <span class="stat pen"><b id="s-flag">0</b> flagged</span>
   <span class="stat"><b id="s-left">%%TOTAL%%</b> left</span>
   <label class="only"><input type="checkbox" id="only-open"> Hide finished rows</label>
+  <button type="button" class="pick" id="approve-all" disabled>Approve all remaining</button>
   <span class="save" id="save" role="status">Loading saved answers…</span>
 </div></div>
 

@@ -9,9 +9,11 @@ outside the repo: `fetch` fills it and every later command reads the pack from i
   guard <dir>                       diff each pack-owned file edited since the last install; exits 3 when any is
   copy <dir> [--overwrite PATH]...  copy the pack-owned files in and delete the ones upstream dropped
   wire <dir>                        pin the engine, add the dev tools and scripts to package.json, run npm install
-  agents <dir>                      check the Dockerfile and config, merge the git guard hooks, add skills, include the Makefile
+  agents <dir>                      check the Dockerfile and config, merge the git guard hooks, add skills, include the Makefile;
+                                    exits 4 when a write is blocked, printing the command that finishes it
   record <dir>                      write .sandcastle/pack.json
-  chores                            name the .env keys still missing and create the `sandcastle` label
+  chores                            name the .env keys still missing, print the wizard command for them and
+                                    create the `sandcastle` label
   verify                            run the pack's tests and one dry run per agent, and report each exit code
 
 `copy`, `wire`, `agents`, `record` and `chores` print their plan and change nothing without --apply.
@@ -25,6 +27,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -50,6 +53,14 @@ GUARD_PATH = ".agents/hooks/git_guard.py"
 
 ENV_KEYS = ["CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN"]
 SANDCASTLE_LABEL = ("sandcastle", "F9A825", "Admits the issue to Sandcastle with no group: it gets a PR of its own")
+
+# `node --import tsx` opens no local socket; the `tsx` CLI does, and a sandboxed shell refuses it.
+START_COMMAND = "node --import tsx .sandcastle/main.mts"
+# What earlier versions of this script wrote. Only an exact match is migrated.
+OLD_START_COMMAND = "npx tsx .sandcastle/main.mts"
+
+# What an install leaves lying around that must stay out of its commit.
+IGNORED = ["node_modules/", ".claude/worktrees/", ".DS_Store"]
 
 # The agent the loop runs when no --implementer is given.
 DEFAULT_AGENT = "claude"
@@ -328,8 +339,16 @@ def copy(root, staging, overwrite, apply):
             target.unlink()
 
 
+def unignored(root):
+    """Return the .gitignore text and the IGNORED entries it lacks, a leading or trailing slash aside."""
+    path = root / ".gitignore"
+    text = path.read_text(encoding="utf8") if path.is_file() else ""
+    have = {line.strip().strip("/") for line in text.splitlines()}
+    return text, [entry for entry in IGNORED if entry.strip("/") not in have]
+
+
 def wire(root, staging, apply):
-    """Pin the engine, add tsx and patch-package and the two scripts to package.json, then npm install."""
+    """Pin the engine, add tsx, patch-package and the two scripts to package.json, ignore IGNORED, then npm install."""
     pack = Pack(staging)
     engine = pack.manifest.get("engineVersion")
     if not engine:
@@ -342,7 +361,10 @@ def wire(root, staging, apply):
         changes.append(f"dependencies.@ai-hero/sandcastle: {deps.get('@ai-hero/sandcastle')} -> {engine}")
         deps["@ai-hero/sandcastle"] = engine
     scripts = package.setdefault("scripts", {})
-    wanted = {"sandcastle": "npx tsx .sandcastle/main.mts", "postinstall": "patch-package"}
+    if scripts.get("sandcastle") == OLD_START_COMMAND:
+        changes.append(f"scripts.sandcastle: {OLD_START_COMMAND!r} -> {START_COMMAND!r}")
+        scripts["sandcastle"] = START_COMMAND
+    wanted = {"sandcastle": START_COMMAND, "postinstall": "patch-package"}
     for name, command in wanted.items():
         have = scripts.get(name)
         if have is None:
@@ -358,6 +380,9 @@ def wire(root, staging, apply):
         print(f"set    {change}")
     for conflict in conflicts:
         print(f"keep   {conflict}")
+    ignore_text, ignore = unignored(root)
+    if ignore:
+        print(f"add    .gitignore: {', '.join(ignore)}")
     install = ["npm", "install", "--save-dev", *missing_dev] if missing_dev else ["npm", "install"]
     print(f"run    {' '.join(install)}")
     if not apply:
@@ -365,6 +390,10 @@ def wire(root, staging, apply):
         return
     if changes or not path.is_file():
         write_json(path, package)
+    if ignore:
+        if ignore_text and not ignore_text.endswith("\n"):
+            ignore_text += "\n"
+        (root / ".gitignore").write_text(ignore_text + "".join(f"{entry}\n" for entry in ignore), encoding="utf8")
     run_or_fail(install, cwd=root)
 
 
@@ -501,12 +530,30 @@ def agents(root, staging, apply):
     if not apply:
         print("dry run: rerun with --apply to merge hooks, add skills and write the Makefile")
         return
+    blocked = []
     for path, data in merges.items():
-        write_json(root / path, data)
+        try:
+            write_json(root / path, data)
+        except OSError as error:
+            blocked.append(f"{root / path}: {error.strerror}")
     for skill in adds:
-        run_or_fail(["npx", "--yes", "skills", "add", SKILLS_REPO, "-a", "claude-code", "antigravity-cli", "-s", skill], cwd=root)
+        try:
+            run_or_fail(["npx", "--yes", "skills", "add", SKILLS_REPO, "-a", "claude-code", "antigravity-cli", "-s", skill], cwd=root)
+        except SystemExit:
+            blocked.append(f"skill {skill}: `npx skills add` failed")
     if include is not None:
-        (root / "Makefile").write_text(include, encoding="utf8")
+        try:
+            (root / "Makefile").write_text(include, encoding="utf8")
+        except OSError as error:
+            blocked.append(f"{root / 'Makefile'}: {error.strerror}")
+    if blocked:
+        for line in blocked:
+            print(f"blocked {line}")
+        # Absolute paths: a terminal outside the sandbox has another $TMPDIR and working directory.
+        rerun = ["python3", str(HERE / "setup.py"), "agents", str(Path(staging).resolve()), "--apply"]
+        print("Everything else is written. To finish, run this in a terminal outside the sandbox:")
+        print(f"  cd {shlex.quote(str(root))} && {shlex.join(rerun)}")
+        sys.exit(4)
 
 
 def record(root, staging, apply):
@@ -531,23 +578,32 @@ def record(root, staging, apply):
 
 
 def env_keys(path):
-    """Return the names of the keys a .env file sets to something non-empty. Values never leave this function."""
+    """Return the names of the keys a .env file sets to something non-empty. Values never leave this function.
+
+    Lines are read the way Sandcastle's parser reads them: `export KEY=` names no key it looks for.
+    """
     keys = set()
     if not path.is_file():
         return keys
-    for line in path.read_text(encoding="utf8").splitlines():
-        match = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", line)
-        if match and match.group(2).strip().strip("'\"") and not line.lstrip().startswith("#"):
-            keys.add(match.group(1))
+    for line in path.read_text(encoding="utf8").split("\n"):
+        key, equals, value = line.strip().partition("=")
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        if equals and value and not key.startswith("#"):
+            keys.add(key.strip())
     return keys
 
 
 def chores(root, apply):
-    """Name the .env keys still missing, list the host sign-ins, and create the `sandcastle` label."""
+    """Name the .env keys still missing, print the wizard command that collects them, and create the `sandcastle` label."""
     have = env_keys(root / ENV_FILE)
     for key in ENV_KEYS:
         print(f"{'ok     ' if key in have else 'missing'} {ENV_FILE}: {key}")
-    print("sign in on the host, once each: `agy` (for agy), `codex login` (for Codex)")
+    if not have.issuperset(ENV_KEYS):
+        # Absolute paths: the user's terminal is in another working directory.
+        print("For the user to run in their own terminal, never an agent:")
+        print(f"  cd {shlex.quote(str(root))} && {shlex.join(['bash', str(HERE / 'wizard.sh')])}")
     out = run(["gh", "label", "list", "--search", "sandcastle", "--json", "name"], cwd=root)
     if out is None:
         fail("`gh label list` failed: check `gh auth status`")

@@ -1,12 +1,12 @@
 ## What it does
 
-`pr` defines the shape of a pull request: a title that names what the change does, then a body with a **Summary** that shows the change, **Evidence** that it works, and a **Merge Danger** call on how risky it is to land. It is a format reference, not a workflow. It does not push a branch, open the PR, or decide what goes into it. It tells the [agent](https://www.aihero.dev/ai-coding-dictionary/agent) what the title and body should look like when it writes them.
+`pr` defines the shape of a pull request: a title that names what the change does, then a body with a **Summary** that shows the change, **Evidence** that it works, and a **Merge Danger** call on how risky it is to land. It is a format reference, not a workflow. It does not push a branch or decide what goes into the PR. It tells the [agent](https://www.aihero.dev/ai-coding-dictionary/agent) what the title and body should look like, and to name the target repo on the command that creates the PR, so that a PR from a fork does not land upstream by accident.
 
 The summary is a visual, not a paragraph. A default PR body describes the diff in prose. This one picks the **smallest view** that makes the key point clear (pseudocode, a call tree, a component tree, a file tree, a Mermaid diagram, or a shaped diff) and keeps the words around it brief. The reviewer already has the diff open, so the body shows them its shape before they read it.
 
 ## When to reach for it
 
-Type `/pr`, or the agent reaches for it automatically whenever it is writing a PR title or body.
+Type `/pr`, or the agent reaches for it automatically before it creates a pull request, and whenever it is writing a PR title or body.
 
 | Your situation | Reach for |
 | --- | --- |
@@ -60,7 +60,7 @@ No. It writes the body at one point in time, and a PR that changes under review 
 
 **My change has no UI. What goes in Evidence?**
 
-Everything except the screenshot. The screenshot is the strongest evidence only when the change is visual. For a migration, a background job or a refactor, the evidence is the exact test that failed before and passes now, or the console output that changed. "Tests are green" on its own is a claim, not a before and after.
+Everything except the screenshot. (A docs-only change is lighter still: one line naming what was checked is enough.) The screenshot is the strongest evidence only when the change is visual. For a migration, a background job or a refactor, the evidence is the exact test that failed before and passes now, or the console output that changed. "Tests are green" on its own is a claim, not a before and after.
 
 **Can it mark the body as written by an LLM?**
 

@@ -17,7 +17,19 @@ Check with the user that these seams match their expectations.
 
 3. Write the spec using the template below, then publish it to the project issue tracker. Apply the `spec` label, and only that label unless the user names another. The spec is the parent `/to-tickets` slices into agent work, so its tickets carry the triage labels.
 
-Publish the spec as a new ticket. If the conversation began from a grilling ticket, close that ticket once the spec is published, linking the spec in the closing comment.
+Publish the spec as a new ticket:
+
+- **GitHub** → call the Skill tool with "tracker" and `publish` a manifest holding the spec as its one issue, kept in a temporary folder outside the repo. Run the dry run, show its plan, and `--apply` once the user approves it. Write any literal `{{name}}` in the spec as `\{{name}}` (in JSON, two backslashes).
+- **Another tracker, or no `tracker` skill** → follow the repo's tracker doc: create the issue (or local file) with the title, the body and the label, creating the label if it is missing.
+
+4. If the conversation began from a grilling ticket, close that ticket, linking the spec in the closing comment.
+
+5. If the spec came from a `wayfinder` map, close the map only when it is finished, meaning both:
+
+- it has no open tickets, and
+- nothing is listed under its "Not yet specified" (the template's HTML comment is not an entry).
+
+Read both from the tracker as it is now: with the `tracker` skill, `read <map> --tree`; otherwise, or if the map lists its tickets in its body, as the repo's tracker doc says. Close a finished map with a comment that links the spec. Otherwise leave it open and tell the user which condition holds it open.
 
 <spec-template>
 

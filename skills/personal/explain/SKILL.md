@@ -9,7 +9,7 @@ Two modes, chosen by what the user hands you:
 - **Term mode** — a bare term or phrase ("what does closure mean?"): full definition + analogy + example.
 - **Situation mode** — a chunk (an error, a stack trace, code, a design decision, "explain that"): one connected narrative of what's going on, not a list of separate definitions.
 
-Both modes only ever explain **jargon** — generic programming/CS vocabulary (closure, recursion, async, API endpoint, and the like). Project-specific domain or business vocabulary (a project's own concepts — its `CONTEXT.md` and domain glossary own those) is never explained or logged by this skill, in either mode, even when a situation is tangled up with it. If a term is ambiguous between the two, treat it as jargon only when its meaning would hold in any codebase.
+Both modes only ever explain **jargon** — generic programming/CS vocabulary (closure, recursion, async, API endpoint, and the like). Project-specific domain or business vocabulary (a project's own concepts — its `GLOSSARY.md` owns those) is never explained or logged by this skill, in either mode, even when a situation is tangled up with it. If a term is ambiguous between the two, treat it as jargon only when its meaning would hold in any codebase.
 
 Read `~/.claude/glossary/FORMAT.md` first — it defines the glossary file's location, layout, entry template, status semantics, and the "I already know this" promotion rule, shared with the `quiz` skill.
 

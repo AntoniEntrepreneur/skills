@@ -49,7 +49,7 @@ Each candidate is a card with the files involved, the friction, a plain-English 
 | `Worth exploring` | Plausible deepening, but the payoff depends on where the code is going next. |
 | `Speculative` | Included for completeness. You can ignore most of these. |
 
-The report ends with a **Top recommendation**, the candidate it would do first. Then the skill stops and asks which candidate you want to explore. At that point you have decided nothing, and no code has changed.
+The report ends with a **Top recommendation**, the candidate it would do first. The skill then offers to send one fresh agent per candidate to judge whether it is worth doing. It stops and asks which candidate you want to explore. At that point you have decided nothing, and no code has changed.
 
 ## What happens after you pick one
 

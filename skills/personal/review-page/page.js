@@ -8,6 +8,8 @@
   // The note text is owned here once seen: snapshots only ever seed it, so they can't wipe what was typed.
   var notes = {}, timers = {}, noteState = {}, armed = {};
   var want = {}, busy = {};
+  // Bulk approval waits for both stored collections, so it can't approve over a flag it hasn't seen.
+  var loaded = { flags: false, approvals: false }, bulk = false;
   var save = $('#save');
 
   function status(text, isErr) { save.textContent = text; save.className = isErr ? 'save err' : 'save'; }
@@ -15,6 +17,15 @@
   function picked(id) { return id in intent.approvals ? intent.approvals[id] : (approvals[id] || null); }
   function hasNote(id) { return !!(notes[id] && notes[id].trim()); }
   function rowEl(id) { return document.getElementById('r-' + id); }
+  // Rows "Approve all remaining" may take. A choose row has no single answer to approve.
+  function remaining() { return Object.keys(meta).filter(function (id) { return meta[id].mode === 'approve' && !isFlagged(id) && !picked(id); }); }
+
+  function renderAll() {
+    var b = $('#approve-all'), n = remaining().length;
+    b.hidden = !Object.keys(meta).some(function (id) { return meta[id].mode === 'approve'; });
+    b.disabled = !db || !loaded.flags || !loaded.approvals || bulk || n === 0;
+    b.textContent = bulk ? 'Approving…' : armed.all && n ? 'Approve ' + n + (n === 1 ? ' row?' : ' rows?') : 'Approve all remaining';
+  }
 
   function render() {
     var done = 0, flagged = 0, total = 0;
@@ -58,12 +69,19 @@
     $('#s-done').textContent = done;
     $('#s-flag').textContent = flagged;
     $('#s-left').textContent = total - done - flagged;
+    renderAll();
   }
 
   // One write at a time per doc: a change made during a write is sent when it finishes, and only the latest counts.
   function send(path, value, after) {
-    want[path] = { value: value, after: after };
+    want[path] = { value: value, after: chain(want[path] && want[path].after, after) };
     if (!busy[path]) flush(path);
+  }
+
+  // A replaced write still reports to whoever asked for it, once its replacement lands.
+  function chain(first, then) {
+    if (!first || !then) return first || then;
+    return function (ok) { first(ok); then(ok); };
   }
 
   function flush(path) {
@@ -76,7 +94,7 @@
       return false;
     }).then(function (ok) {
       busy[path] = false;
-      if (want[path]) { flush(path); return; }
+      if (want[path]) { want[path].after = chain(w.after, want[path].after); flush(path); return; }
       if (ok) status('Saved');
       if (w.after) w.after(ok);
     });
@@ -84,7 +102,7 @@
 
   function flagDoc(id) {
     var m = meta[id];
-    return { group: m.group, text: m.judged, versions: m.versions, note: notes[id] || '' };
+    return { group: m.group, text: m.judged, versions: m.versions, note: notes[id] || '', at: new Date().toISOString() };
   }
 
   function saveNote(id) {
@@ -114,12 +132,27 @@
     });
   }
 
-  function setPicked(id, label) {
+  function setPicked(id, label, after) {
     var m = meta[id], chosen = m.versions.filter(function (v) { return v.label === label; })[0];
     intent.approvals[id] = label;
     send('approvals/' + id, label ? { group: m.group, version: label, text: chosen.text, at: new Date().toISOString() } : null, function (ok) {
       if (!ok) { delete intent.approvals[id]; render(); }
+      if (after) after(ok);
     });
+  }
+
+  // One row at a time, so a long page doesn't flood the store. The list is fixed when confirmed, so a row
+  // unpicked during the run stays unpicked, and one flagged before its turn is skipped.
+  function approveNext(queue) {
+    var id = queue.shift();
+    while (id && (isFlagged(id) || picked(id))) id = queue.shift();
+    if (!id) { bulk = false; render(); return; }
+    var versions = meta[id].versions;
+    setPicked(id, versions[versions.length - 1].label, function (ok) {
+      // A failed write stops the run; the rows not reached stay as they were.
+      if (ok) approveNext(queue); else { bulk = false; render(); }
+    });
+    render();
   }
 
   function arm(id, what) {
@@ -131,6 +164,13 @@
     if (!db) return;
     var f = ev.target.closest('[data-flag]'), p = ev.target.closest('[data-pick]'), sn = ev.target.closest('[data-save-note]');
     if (sn) { sn.blur(); saveNote(sn.dataset.saveNote); return; }
+    if (ev.target.closest('#approve-all')) {
+      if (!armed.all) { arm('all', true); render(); return; }
+      delete armed.all;
+      bulk = true;
+      approveNext(remaining());
+      return;
+    }
     if (f) {
       var id = f.dataset.flag;
       if (isFlagged(id)) {
@@ -202,6 +242,7 @@
         var next = {};
         snap.docs.forEach(function (d) { next[d.id] = d.data() || {}; });
         flags = next;
+        if (!(snap.metadata && snap.metadata.fromCache)) loaded.flags = true;
         Object.keys(intent.flags).forEach(function (id) { if (intent.flags[id] === !!next[id]) delete intent.flags[id]; });
         if (save.textContent.indexOf('Loading') === 0) status('Saved');
         render();
@@ -210,6 +251,7 @@
         var next = {};
         snap.docs.forEach(function (d) { next[d.id] = (d.data() || {}).version; });
         approvals = next;
+        if (!(snap.metadata && snap.metadata.fromCache)) loaded.approvals = true;
         Object.keys(intent.approvals).forEach(function (id) { if (intent.approvals[id] === (next[id] || null)) delete intent.approvals[id]; });
         render();
       }, function (e) { status('Couldn\'t load approvals: ' + e.message, true); });
