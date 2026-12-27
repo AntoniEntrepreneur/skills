@@ -237,7 +237,7 @@ saved() {
 # Enter or end of input. Anything no token holds is asked for again, so the file
 # reads the same to Sandcastle's parser as to this script.
 paste_token() {
-  local extra lines
+  local lines
   while :; do
     PASTED=""
     ask_secret PASTED "$1" || return 1
@@ -245,7 +245,7 @@ paste_token() {
     lines=0
     # A token wrapped onto two lines would otherwise be saved cut short.
     if [[ -t 0 ]]; then
-      while IFS= read -rs -t 1 extra; do lines=$((lines + 1)); done
+      while IFS= read -rs -t 1 _; do lines=$((lines + 1)); done
     fi
     if (( lines )); then
       warn "that paste ran over several lines: copy the token as one line and paste it again"
