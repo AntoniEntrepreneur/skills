@@ -54,7 +54,7 @@ The repo it works on is the one `origin` names, so in a fork every call goes to 
 
 The same call changes the map, and `resolve <map>` with only these does so without a ticket. Never save the whole map body yourself: parallel sessions overwrite each other that way.
 
-- `--correct "<old>" "<new>"` replaces text that appears exactly once on the map.
+- `--correct "<old>" "<new>"` replaces text that appears exactly once on the map, not counting the lines the same call adds.
 - `--clear-fog "<text>"` removes the whole Not yet specified item or paragraph holding the text, and prints it under `cleared_fog`.
 - `--rule-out "<line>"` adds a line under Out of scope. To move fog there, pair it with `--clear-fog`.
 - `--out-of-scope` puts the ticket's line under Out of scope (`--gist` says why) and takes it off Decisions so far. The answer is optional here.

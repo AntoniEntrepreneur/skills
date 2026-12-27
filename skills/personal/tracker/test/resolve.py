@@ -88,6 +88,9 @@ elif args[:2] == ["issue", "close"]:
     if "--reason" in args:
         issues[args[2]]["reason"] = args[args.index("--reason") + 1]
     save()
+elif args[:2] == ["issue", "edit"] and "--add-assignee" in args:
+    issues[args[2]].setdefault("assignees", []).append("me")
+    save()
 elif args[:2] == ["issue", "edit"]:
     issue = issues[args[2]]
     before = issue.get("body", "")
@@ -108,7 +111,13 @@ elif args[:1] == ["api"]:
         print(json.dumps(as_rest(parents[0])))
     else:
         key = "children" if rest == ["sub_issues"] else "blocked_by"
-        print(json.dumps([[as_rest(n) for n in issues[number].get(key, [])]]))
+        found = [as_rest(n) for n in issues[number].get(key, [])]
+        if key == "children":
+            pause = state.get("slow_list", 0)
+            for child in found:
+                if child["number"] in state.get("stale", []):
+                    child["assignees"] = []
+        print(json.dumps([found]))
 else:
     die("fake gh: unexpected call " + " ".join(args))
 
@@ -433,6 +442,64 @@ check("--out-of-scope moves a decided ticket's line out of Decisions so far",
 w = World()
 r = w.run("1", "--gist", "x")
 check("a map takes no gist", r.code == 1 and not w.writes, r.log)
+
+
+# the call's own lines are not corrected
+
+both = ["--correct", "stdlib only", "3.9 and up", ]
+w = World()
+r = resolve_3(w, *both, gist="stdlib only, no ORM")
+again = resolve_3(w, *both, gist="stdlib only, no ORM")
+check("--correct leaves the line this call adds alone, on the first run and a rerun",
+      r.code == 0 and again.code == 0 and line(3, "Pick a database", "stdlib only, no ORM") in w.body
+      and "Python, 3.9 and up" in w.body, r.log + again.log)
+
+w = World()
+r = w.run("1", "--correct", "web UI", "GUI", "--rule-out", "A web UI for admins")
+check("--correct leaves the --rule-out line of the same call alone",
+      r.code == 0 and "- A GUI\n- A web UI for admins\n" in w.body, r.log)
+
+# a gist that links another ticket is not that ticket's line
+
+LINKING = MAP.replace("Python, stdlib only", f"superseded by [Pick a database]({url(3)})")
+w = World(tickets(body=LINKING))
+r = resolve_3(w)
+check("a link to the ticket inside another line's gist does not count as its line",
+      r.code == 0 and LINE_3 in w.body, r.log)
+w = World(tickets(body=LINKING))
+r = w.run("3", "--out-of-scope", "--gist", "no data")
+check("--out-of-scope keeps another ticket's line that links to it",
+      r.code == 0 and "superseded by" in w.body, r.log)
+
+w = World()
+r = w.run("1", "--rule-out", "Mobile app ")
+check("--rule-out with trailing space adds one line and succeeds",
+      r.code == 0 and w.body.count("- Mobile app") == 1, r.log)
+
+# claiming
+
+state = tickets(slow_list=0.5)
+state["issues"]["3"]["state"] = "CLOSED"
+w = World(state)
+claims = [subprocess.Popen([sys.executable, str(SCRIPT), "start", "1"], cwd=w.repo, env=w.env,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+          for _ in range(2)]
+got = []
+for process in claims:
+    out, err = process.communicate()
+    got.append((process.returncode, json.loads(out).get("number") if out else err))
+check("two sessions starting on one map claim different tickets",
+      [c for c, _ in got] == [0, 0] and sorted(n for _, n in got) == [5, 6], got)
+
+state = tickets(stale=[5])
+state["issues"]["5"]["assignees"] = ["me"]
+state["issues"]["3"]["state"] = "CLOSED"
+w = World(state)
+process = subprocess.run([sys.executable, str(SCRIPT), "start", "1"], cwd=w.repo, env=w.env,
+                         capture_output=True, text=True)
+check("start skips a ticket the sub-issue list still shows as free",
+      process.returncode == 0 and json.loads(process.stdout)["number"] == 6
+      and w.issues["5"]["assignees"] == ["me"], process.stdout + process.stderr)
 
 
 print()

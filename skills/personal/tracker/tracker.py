@@ -199,23 +199,26 @@ def start(args):
         raise Refused(f"#{number} is a pull request, not a ticket. Nothing was written.")
     if issue["state"] != "OPEN":
         raise Refused(f"#{number} is closed. Nothing was written; use `read` to see it.")
-    if "wayfinder:map" in issue["labels"]:
-        # A claimed map would turn every parallel session away: claim a ticket of it.
-        ready = frontier(repo, number)
-        if not ready:
+    # One claim at a time on this machine, or two sessions both see the ticket as free.
+    with locked(repo, "claim"):
+        if "wayfinder:map" in issue["labels"]:
+            # A claimed map would turn every parallel session away: claim a ticket of it.
+            for ready in frontier(repo, number):
+                # The list can trail a claim; the ticket read by number does not.
+                if not view(repo, ready["number"])["assignees"]:
+                    emit(dict(claim(repo, ready["number"]), map=issue))
+                    return
             print(f"tracker: map #{number} has no open, unassigned, unblocked ticket. "
                   "Nothing was written.", file=sys.stderr)
             emit({"map": issue})
             return NO_FRONTIER
-        ticket = claim(repo, ready[0]["number"])
-        emit(dict(ticket, map=issue))
-        return
-    if issue["assignees"]:
-        print(f"tracker: #{number} is already assigned to {', '.join(issue['assignees'])}. "
-              "Nothing was written. Ask the user: a resume, or a duplicate session?",
-              file=sys.stderr)
-        return ASSIGNED
-    emit(claim(repo, number))
+        holders = view(repo, number)["assignees"]
+        if holders:
+            print(f"tracker: #{number} is already assigned to {', '.join(holders)}. "
+                  "Nothing was written. Ask the user: a resume, or a duplicate session?",
+                  file=sys.stderr)
+            return ASSIGNED
+        emit(claim(repo, number))
 
 
 def frontier(repo, number):
@@ -576,10 +579,17 @@ def section(lines, heading):
     return start, len(lines)
 
 
+def line_of(url):
+    """Matches the list item whose title links to `url`, not one that only mentions it."""
+    char = r"(?:\\.|[^\[\]\\])"
+    title = rf"(?:{char}|\[{char}*\])*"
+    return re.compile(rf"\s*[-*+] \[{title}\]\({re.escape(url)}\)")
+
+
 def linked(lines, heading, url):
     """Numbers of the list items under `heading` that are the line of the ticket at `url`."""
     start, end = section(lines, heading)
-    pattern = re.compile(rf"\s*[-*+] \[.*?\]\({re.escape(url)}\)")
+    pattern = line_of(url)
     return [i for i in range(start, end) if pattern.match(lines[i])]
 
 
@@ -630,7 +640,7 @@ class RuledOut:
     """A line under Out of scope for work that never had a ticket."""
 
     def __init__(self, text):
-        self.line = f"- {text}"
+        self.line = f"- {text.strip()}"
         self.missing = f"under {SCOPE}: {self.line}"
 
     def done(self, body):
@@ -643,33 +653,49 @@ class RuledOut:
 
 
 class Correction:
-    def __init__(self, old, new, landed):
+    """Replaces text on the map, outside the lines this call adds."""
+
+    def __init__(self, old, new, landed, own):
         self.old, self.new, self.landed = old, new, landed
+        self.own = own  # says whether a line is one the call adds
         self.left = 0  # occurrences of `old` in the body as written
         self.missing = f"the correction of {old!r} to {new!r}"
 
     def done(self, body):
         old, new = self.fitted(body)
-        return body.count(old) <= self.left and new in body
+        rest, _ = self.set_aside(body)
+        return rest.count(old) <= self.left and new in rest
 
     def fitted(self, body):
         newline = newline_of(body)
         return tuple(t.replace("\r\n", "\n").replace("\n", newline) for t in (self.old, self.new))
 
+    def set_aside(self, body):
+        """The body with each of the call's own lines swapped for a NUL, and those lines."""
+        lines, aside = body.splitlines(keepends=True), []
+        for i, line in enumerate(lines):
+            text = line.rstrip("\r\n")
+            if self.own(text):
+                aside.append(text)
+                lines[i] = "\0" + line[len(text):]
+        return "".join(lines), aside
+
     def apply(self, body):
         old, new = self.fitted(body)
-        found = body.count(old)
+        rest, aside = self.set_aside(body)
+        found = rest.count(old)
         # Rerun: `new` holds `old`, or the ticket's own line shows the update landed.
-        grown = old in new and new in body and found == body.count(new) * new.count(old)
-        if grown or (self.landed and not found and new in body):
+        grown = old in new and new in rest and found == rest.count(new) * new.count(old)
+        if grown or (self.landed and not found and new in rest):
             self.left = found
             return body
         if found != 1:
-            hint = " The new text is there: was it corrected already?" if new and new in body else ""
+            hint = " The new text is there: was it corrected already?" if new and new in rest else ""
             raise Refused(f"{old!r} appears {found} times on the map, not once.{hint}")
-        body = body.replace(old, new)
-        self.left = body.count(old)
-        return body
+        rest = rest.replace(old, new)
+        self.left = rest.count(old)
+        parts = rest.split("\0")
+        return parts[0] + "".join(line + part for line, part in zip(aside, parts[1:]))
 
 
 def patches(lines):
@@ -725,9 +751,9 @@ def edited(body, edits):
 
 
 @contextlib.contextmanager
-def map_lock(repo, number):
-    """One writer per map on this machine."""
-    name = f"tracker-{os.getuid()}-{repo.replace('/', '-').lower()}-{number}.lock"
+def locked(repo, what):
+    """One holder per map, or for claims, on this machine."""
+    name = f"tracker-{os.getuid()}-{repo.replace('/', '-').lower()}-{what}.lock"
     try:
         # A fixed folder, writable in and outside the sandbox, shared by every clone.
         os.makedirs("/tmp/claude", exist_ok=True)
@@ -742,7 +768,7 @@ def map_lock(repo, number):
 
 def update_map(repo, number, edits):
     """Re-read, edit, write and read back, until the map holds every edit."""
-    with map_lock(repo, number):
+    with locked(repo, number):
         missing = []
         for attempt in range(RETRIES + 1):
             if attempt:
@@ -844,7 +870,16 @@ def resolve(args):
         if not on_map:
             landed = ticket.done(the_map["body"])
         # Corrections and fog first, so they never match a line this call adds.
-        edits += [Correction(old, new, landed) for old, new in args.correct or []]
+        added = {RuledOut(text).line for text in args.rule_out or []}
+        if not on_map:
+            added.add(ticket.line)
+        # Once landed, the ticket's line may carry an earlier run's gist.
+        earlier = line_of(issue["url"]) if landed else None
+
+        def own(line):
+            return line.rstrip() in added or bool(earlier and earlier.match(line))
+
+        edits += [Correction(old, new, landed, own) for old, new in args.correct or []]
         edits += [ClearFog(text, landed) for text in args.clear_fog or []]
         edits += [RuledOut(text) for text in args.rule_out or []]
         edits += [] if on_map else [ticket]
