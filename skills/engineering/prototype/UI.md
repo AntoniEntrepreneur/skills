@@ -82,10 +82,15 @@ The bar is already written: [switcher.js](switcher.js), a plain ES module. Copy 
 useEffect(() => {
   if (process.env.NODE_ENV === "production") return;
   let unmount: (() => void) | undefined;
+  let left = false;
   import("./switcher.js").then(({ mountSwitcher }) => {
+    if (left) return;
     unmount = mountSwitcher({ variants: ["A", "B", "C"], go: (url) => router.replace(url) });
   });
-  return () => unmount?.();
+  return () => {
+    left = true;
+    unmount?.();
+  };
 }, [searchParams]);
 ```
 

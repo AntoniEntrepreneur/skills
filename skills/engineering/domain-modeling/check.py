@@ -170,12 +170,13 @@ def glossary_problems(root, files):
 def main():
     """Parse the command line and run one of the two jobs."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--next-adr", nargs="?", const="docs/adr", metavar="DIR", help="print the next free ADR number for DIR")
+    parser.add_argument("--next-adr", nargs="?", const="", metavar="DIR", help="print the next free ADR number for DIR")
     args = parser.parse_args()
     root = project_root()
 
-    if args.next_adr:
-        directory = os.path.relpath(Path(args.next_adr).resolve(), root)
+    if args.next_adr is not None:
+        named = Path(args.next_adr).resolve() if args.next_adr else root / "docs" / "adr"
+        directory = os.path.relpath(named, root)
         print(f"{max(adr_numbers(root, Path(directory).as_posix()), default=0) + 1:04d}")
         return 0
 

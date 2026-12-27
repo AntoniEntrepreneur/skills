@@ -28,7 +28,7 @@ MAC_APPS = (
 # name: (width, height, emulate a touch device)
 VIEWPORTS = {"phone": (390, 844, True), "desktop": (1440, 900, False)}
 THEMES = ("light", "dark")
-TIMEOUT = 30
+TIMEOUT = float(os.environ.get("SCREENSHOT_TIMEOUT") or 30)
 MAX_HEIGHT = 10000
 
 
@@ -169,7 +169,13 @@ def capture(chrome, url, viewport, theme, path, wait):
     error = call("Page.navigate", {"url": url}).get("errorText")
     if error:
         raise Failure(USAGE, f"Could not load {url}: {error}. Is the prototype running?")
-    chrome.wait_for("Page.loadEventFired", session)
+    try:
+        chrome.wait_for("Page.loadEventFired", session)
+    except Failure as failure:
+        if chrome.process.poll() is not None:
+            raise
+        raise Failure(USAGE, f"{url} did not finish loading within {TIMEOUT:g} seconds: a request "
+                      "is probably hanging. Check the prototype's server.") from failure
     # Frameworks render after load. The switcher and tuner are not part of the design.
     call("Runtime.evaluate", {"awaitPromise": True, "expression":
          "document.fonts.ready.then(() => new Promise(done => setTimeout(() => {"

@@ -107,6 +107,13 @@ def test_next_adr_uncommitted_in_other_worktree():
         next_number("next: asked from the linked worktree", f, "0005", cwd=other)
 
 
+def test_next_adr_from_a_subdirectory():
+    """With no directory named, the repo's docs/adr is numbered from anywhere in it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Fixture(tmp, {"docs/adr/0007-a.md": "# A\n", "src/a.txt": "x\n"})
+        next_number("next: run from a subdirectory", f, "0008", cwd=f.root / "src")
+
+
 def test_next_adr_context_directory():
     """A context's ADR directory has its own sequence, named from the root or from inside the context."""
     with tempfile.TemporaryDirectory() as tmp:

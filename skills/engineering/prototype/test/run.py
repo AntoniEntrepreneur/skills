@@ -58,7 +58,8 @@ while True:
             result = {"frameId": "f"}
             if "fail" in page:
                 result["errorText"] = page["fail"]
-            events = page.get("events", []) + [{"method": "Page.loadEventFired", "params": {}}]
+            loaded = [] if page.get("hang") else [{"method": "Page.loadEventFired", "params": {}}]
+            events = page.get("events", []) + loaded
         elif method == "Page.getLayoutMetrics":
             result = {"cssContentSize": {"width": page.get("width", tab.get("width")), "height": 1000}}
         elif method == "Page.captureScreenshot":
@@ -209,6 +210,15 @@ def test_chrome_that_cannot_start(root):
     check("a crash at launch exits 3", run.returncode == 3, run)
     check("the message says to run outside the sandbox",
           "outside" in run.stderr and "Traceback" not in run.stderr, run.stderr)
+
+
+def test_page_that_never_loads(root):
+    """A hanging request is reported as the page's problem, not as a missing Chrome."""
+    env = fake_chrome(root, {"pages": {"x": {"hang": True}}})
+    env["SCREENSHOT_TIMEOUT"] = "2"
+    run = shoot(root, ["http://x", "--out", "shots"], env)
+    check("a page that never loads exits 2 and says so",
+          run.returncode == 2 and "did not finish loading" in run.stderr, run)
 
 
 def test_server_not_running(root):
