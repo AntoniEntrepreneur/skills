@@ -245,7 +245,7 @@ paste_token() {
     lines=0
     # A token wrapped onto two lines would otherwise be saved cut short.
     if [[ -t 0 ]]; then
-      while IFS= read -rs -t 1 _; do lines=$((lines + 1)); done
+      while IFS= read -rs -t 1 -n 1 _; do lines=$((lines + 1)); done
     fi
     if (( lines )); then
       warn "that paste ran over several lines: copy the token as one line and paste it again"

@@ -845,6 +845,8 @@ def test_wizard_in_a_terminal():
         screen, code = run_in_terminal(f, terminal, [
             ("Ready to start?", "\n"),
             ("Paste the Claude token", f"{CLAUDE_TOKEN[:12]}\n{CLAUDE_TOKEN[12:]}\n"),
+            # The same with no newline after the second line, as a copied value arrives.
+            ("Paste the Claude token", f"{CLAUDE_TOKEN[:12]}\n{CLAUDE_TOKEN[12:]}"),
             ("Paste the Claude token", f"{CLAUDE_TOKEN}\n"),
             ("Paste the GitHub token", f"{GH_TOKEN}\n"),
             ("agy", "n\n"),
