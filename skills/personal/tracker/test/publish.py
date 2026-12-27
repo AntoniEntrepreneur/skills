@@ -93,13 +93,18 @@ elif args[:1] == ["api"]:
             fields[key] = value
 
     if rest == [] and method == "GET":
-        newest = [as_rest(n) for n in sorted(issues, key=int, reverse=True)]
+        # state["unlisted"]: GitHub's list trails a create; reading by number does not.
+        newest = [as_rest(n) for n in sorted(issues, key=int, reverse=True)
+                  if n not in state.get("unlisted", [])]
         print(json.dumps(newest if "--slurp" not in args else [newest]))
     elif rest == []:
         when = failing("create")
         if when == "before":
             die("HTTP 502: Bad Gateway")
-        number = max([int(n) for n in issues] + [0]) + 1
+        # state["gap"]: numbers a discussion took.
+        number = max([int(n) for n in issues] + [0]) + 1 + state.pop("gap", 0)
+        if state.get("lag"):
+            state.setdefault("unlisted", []).append(str(number))
         issues[str(number)] = {"title": fields["title"], "body": fields.get("body", ""),
                                "labels": fields.get("labels", []) + state.get("auto_labels", []),
                                "children": [], "blocked_by": []}
@@ -334,6 +339,16 @@ for name, fail in (
     check(f"a rerun after {name} resumes without duplicates",
           first.code == 1 and "rerun" in first.err and r.code == 0 and finished(w),
           first.log + "\n" + r.log + str(w.state))
+
+for name, gap in (("", 0), (" past numbers that hold no issue", 2)):
+    w = World({"issues": [{"key": "a", "title": "A"}]}, {"5": issue("Old")}, lag=True, gap=gap,
+              fail={"kind": "create", "nth": 1, "when": "after"})
+    first = w.publish("--apply")
+    w.heal()
+    r = w.publish("--apply")
+    check(f"a resume finds a lost issue the list does not show yet{name}",
+          first.code == 1 and r.code == 0 and sorted(w.state["issues"]) == ["5", str(6 + gap)],
+          r.log + str(w.state))
 
 # An older issue with the same text must not be taken for the one that was lost.
 w = World({"issues": [{"key": "a", "title": "A"}]}, {"5": issue("A")},

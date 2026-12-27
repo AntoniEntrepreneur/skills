@@ -14,6 +14,7 @@ The repo is the one `origin` names. Exit codes: 0 done, 1 refused or failed,
 import argparse
 import contextlib
 import fcntl
+import itertools
 import json
 import os
 import random
@@ -347,10 +348,31 @@ def newest_issues(repo, count):
     return rest(repo, f"issues?state=all&sort=created&direction=desc&per_page={count}")
 
 
+# Numbers in a row with no issue (a discussion or a deleted issue has them) before a search ends.
+MISSES = 5
+
+
+def issues_past(repo, number):
+    """The issues numbered after `number`, read one by one."""
+    misses = 0
+    while misses < MISSES:
+        number += 1
+        try:
+            yield rest(repo, f"issues/{number}")
+            misses = 0
+        except Refused as error:
+            if not re.search(r"HTTP (404|410)", str(error)):
+                raise
+            misses += 1
+
+
 def lost_create(repo, progress, title, body):
     """The issue an interrupted run created without hearing back, if there is one."""
     taken = {made["number"] for made in progress["created"].values()}
-    for raw in newest_issues(repo, 100):
+    listed = newest_issues(repo, 100)
+    newest = max([progress["after"]] + [raw["number"] for raw in listed])
+    # GitHub's list trails a create by seconds, so the newest numbers are read directly too.
+    for raw in itertools.chain(listed, issues_past(repo, newest)):
         if raw["number"] > progress["after"] and raw["number"] not in taken \
                 and raw["title"].strip() == title.strip() \
                 and (raw["body"] or "").replace("\r\n", "\n").rstrip() == body.rstrip():
