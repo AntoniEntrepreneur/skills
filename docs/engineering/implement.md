@@ -35,7 +35,7 @@ If the tickets came from [to-tickets](https://aihero.dev/skills-to-tickets), [se
 A run has six steps, in order:
 
 1. Claim the ticket, read it and its spec, if it has one, and work out the seams. A ticket that is already assigned makes it stop and ask whether this is a resume or a duplicate.
-2. Drive [tdd](https://aihero.dev/skills-tdd) at the pre-agreed seams, one red-green slice at a time.
+2. Before changing behaviour, drive [tdd](https://aihero.dev/skills-tdd), which agrees the seams with you, one red-green slice at a time.
 3. Typecheck often, run single test files as it goes.
 4. Run the full test suite once, at the end.
 5. Commit, run [code-review](https://aihero.dev/skills-code-review), and commit any fixes on top.

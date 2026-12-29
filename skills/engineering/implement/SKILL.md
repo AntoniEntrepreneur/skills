@@ -15,7 +15,7 @@ If it is already assigned, ask the user whether this is a resume or a duplicate,
 
 Unless you are already in a worktree, call `EnterWorktree`, on a new branch named for the ticket or the work. The main checkout stays on `main`.
 
-Call the Skill tool with "tdd" where possible, at pre-agreed seams.
+Before you change behaviour, call the Skill tool with "tdd".
 
 Run typechecking regularly, single test files regularly, and the full test suite once at the end.
 
